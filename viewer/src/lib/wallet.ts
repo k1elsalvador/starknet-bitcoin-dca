@@ -1,0 +1,87 @@
+/**
+ * Starknet wallet (Ready / Argent X, Braavos, …). Discovery follows get-starknet v4's rule for
+ * injected wallets (`scanObjectForWallets` + `isFullWallet`: every `window.starknet*` object with
+ * id, name, version, icon, request, on, off), written out here rather than imported: the
+ * get-starknet-core bundle also carries a module-federation loader (remote "virtual wallet" code,
+ * direct `eval`) and un-namespaced localStorage writes, which this page's CSP and storage rules
+ * forbid (§6.1, §7).
+ *
+ * The page asks the wallet for exactly three things: accounts, the chain id, and `execute(calls)`.
+ * It NEVER calls signMessage / signTypedData (T21; src/lib/rules.test.ts enforces this).
+ */
+import { RpcProvider, WalletAccount, type Call } from 'starknet'
+import { CONSTANTS, RPC_URLS } from './config'
+
+/** The injected wallet object (get-starknet's `StarknetWindowObject`, the parts this page uses). */
+export interface StarknetWindowObject {
+  id: string
+  name: string
+  version: string
+  icon: string | { light?: string; dark?: string }
+  request: (call: { type: string; params?: unknown }) => Promise<unknown>
+  on: (...a: unknown[]) => void
+  off: (...a: unknown[]) => void
+}
+
+const FULL_WALLET_KEYS = ['id', 'name', 'version', 'icon', 'request', 'on', 'off'] as const
+const isFullWallet = (x: unknown): x is StarknetWindowObject => x !== null && typeof x === 'object' && FULL_WALLET_KEYS.every((k) => k in (x as object))
+
+export interface DetectedWallet {
+  id: string
+  name: string
+  icon?: string
+  wallet: StarknetWindowObject
+}
+
+export function detectWallets(): DetectedWallet[] {
+  const out: DetectedWallet[] = []
+  for (const key of Object.getOwnPropertyNames(window)) {
+    if (!key.startsWith('starknet')) continue
+    const w = (window as unknown as Record<string, unknown>)[key]
+    if (!isFullWallet(w) || out.some((o) => o.wallet === w || o.id === w.id)) continue
+    const icon = typeof w.icon === 'string' ? w.icon : w.icon?.light
+    // Only inline data: icons are rendered (CSP img-src 'self' data:; no remote images).
+    out.push({ id: w.id, name: w.name, icon: icon?.startsWith('data:image/') ? icon : undefined, wallet: w })
+  }
+  return out
+}
+
+let provider: RpcProvider | undefined
+export const writeProvider = (): RpcProvider => (provider ??= new RpcProvider({ nodeUrl: RPC_URLS[0] }))
+
+export async function connectWallet(w: DetectedWallet, silent = false): Promise<WalletAccount> {
+  return silent ? WalletAccount.connectSilent(writeProvider(), w.wallet as never) : WalletAccount.connect(writeProvider(), w.wallet as never)
+}
+
+/** The chain the WALLET is on (not our RPC), as a shortstring hex, e.g. 0x534e5f5345504f4c4941. */
+export async function walletChainId(w: DetectedWallet): Promise<string> {
+  const id = await w.wallet.request({ type: 'wallet_requestChainId' })
+  return '0x' + BigInt(id as string).toString(16)
+}
+
+export const isAppChain = (chainIdHex: string): boolean => BigInt(chainIdHex) === BigInt(CONSTANTS.chainIdHex)
+
+export async function switchToAppChain(w: DetectedWallet): Promise<void> {
+  await w.wallet.request({ type: 'wallet_switchStarknetChain', params: { chainId: CONSTANTS.chainIdHex } })
+}
+
+/** One wallet-approved multicall. Returns the tx hash; the outcome is read from OUR RPCs, not the wallet. */
+export async function sendCalls(account: WalletAccount, calls: Call[]): Promise<string> {
+  const { transaction_hash } = await account.execute(calls)
+  return transaction_hash
+}
+
+export function chainNameOf(chainIdHex: string): string {
+  try {
+    const s = new TextDecoder().decode(Uint8Array.from(BigInt(chainIdHex).toString(16).match(/../g)!.map((h) => parseInt(h, 16))))
+    return s === 'SN_MAIN' ? 'Starknet mainnet' : s === 'SN_SEPOLIA' ? 'Starknet Sepolia' : s
+  } catch {
+    return chainIdHex
+  }
+}
+
+/** Wallets reject with various shapes; this recognises "the user said no". */
+export function isUserRejection(e: unknown): boolean {
+  const m = (e instanceof Error ? e.message : typeof e === 'object' && e !== null ? JSON.stringify(e) : String(e)).toLowerCase()
+  return /reject|denied|cancel|user abort|declined|refused|not allowed/.test(m)
+}

@@ -1,0 +1,31 @@
+{
+  "chain": "SN_SEPOLIA",
+  "chainIdHex": "0x534e5f5345504f4c4941",
+  "rpc": "https://api.zan.top/public/starknet-sepolia/rpc/v0_10",
+  "deployedAt": "2026-12-09T20:36:49Z",
+  "deployer": "0x014df0c007a84f8b82bdac010caa885f6b7d1f6160f3796787b826f5899ea6f8",
+  "udc": { "unique": false, "salts": { "usdc": "0xdca001", "strkbtc": "0xdca002", "oracle": "0xdca003", "router": "0xdca004", "registry": "0xdca005" } },
+  "classHashes": {
+    "DcaRegistry": "0x074077e0bbe532987ee3c9844f77fb895de0991700e836b81c3eda51133d4da3",
+    "MockERC20": "0x034deada82d2a276a313721712ed366e18f939121f1dd46054acb06d4404ab4f",
+    "MockOracle": "0x062da7e0538a7ed73da4ff257b6ae84971faf2707b41b326de82c961282f6e3d",
+    "MockRouter": "0x01ac5322161a0251315834ba0f54e8ee3a9f6a895a1711d67771eaf097239a10"
+  },
+  "contracts": {
+    "registry": "0x05eef49b3ea468565e6ac2c59f675a2646bf028be9db0e7ad9c515398b1d1f0f",
+    "usdc": "0x068b083117163e154d73e7af8dace9c2eff5d907c21fdbb7992ac9a459162531",
+    "strkbtc": "0x02886985275c747d14be23248310d7bf23207c3017255cd1e170e4deb900b1da",
+    "oracle": "0x0243a0b057662489f0c0b3b02a13208edd78fe7252992c1edb027bdbaabc4cff",
+    "router": "0x0598983a5516818274b0991bedc070b20f2359d78cb324d3326a7ef78a595d0a"
+  },
+  "registryConstructor": {
+    "token_in": "0x068b083117163e154d73e7af8dace9c2eff5d907c21fdbb7992ac9a459162531", "token_out": "0x02886985275c747d14be23248310d7bf23207c3017255cd1e170e4deb900b1da", "router": "0x0598983a5516818274b0991bedc070b20f2359d78cb324d3326a7ef78a595d0a", "oracle": "0x0243a0b057662489f0c0b3b02a13208edd78fe7252992c1edb027bdbaabc4cff",
+    "btc_pair_id": "0x4254432f555344", "usdc_pair_id": "0x555344432f555344",
+    "max_oracle_age": 900, "min_sources": 3
+  },
+  "mocks": {
+    "oracle": "BTC/USD 90000 (8 dp, 10 sources), USDC/USD 1.0 (6 dp, 9 sources), live timestamps; anyone can change them",
+    "router": "pays 1 sat per 900 µUSDC from its own mstrkBTC balance; asserts beneficiary == caller; anyone can change its settings",
+    "tokens": "MockERC20: anyone can mint"
+  }
+}

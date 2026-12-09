@@ -1,0 +1,54 @@
+{
+ "transaction_hash": "0x573f58bd06973c255f89fc89f4acf7bb4c738ccfdced539336b048f9628a637",
+ "execution_status": "SUCCEEDED",
+ "finality_status": "ACCEPTED_ON_L1",
+ "block_number": 19400381,
+ "events": [
+  {
+   "from_address": "0x5eef49b3ea468565e6ac2c59f675a2646bf028be9db0e7ad9c515398b1d1f0f",
+   "keys": [
+    "0x1f4317aae43f6c24b2b85c6d8b21d5fa0a28cee0476cd52ca5d60d4787aab78",
+    "0x1",
+    "0x14df0c007a84f8b82bdac010caa885f6b7d1f6160f3796787b826f5899ea6f8"
+   ],
+   "data": [
+    "0x14df0c007a84f8b82bdac010caa885f6b7d1f6160f3796787b826f5899ea6f8",
+    "0x1312d00",
+    "0xc350",
+    "0x13069b0",
+    "0x5696",
+    "0x0",
+    "0x5653",
+    "0x0",
+    "0x82f79cd9000",
+    "0x8",
+    "0x6b19bc5d",
+    "0x0",
+    "0x0",
+    "0x0",
+    "0x6b19ca13"
+   ]
+  },
+  {
+   "from_address": "0x5eef49b3ea468565e6ac2c59f675a2646bf028be9db0e7ad9c515398b1d1f0f",
+   "keys": [
+    "0x3f744038704d8798d35efe36451be01b2d13c253567fcd8282f4e14d490b53a",
+    "0x1",
+    "0x14df0c007a84f8b82bdac010caa885f6b7d1f6160f3796787b826f5899ea6f8"
+   ],
+   "data": []
+  },
+  {
+   "from_address": "0x4718f5a0fc34cc1af16a1cdee98ffb20c31f5cd61d6ab07201858f4287c938d",
+   "keys": [
+    "0x99cd8bde557814842a3121e8ddfd433a539b8c9f14bf31ebf108d12e6196e9",
+    "0x14df0c007a84f8b82bdac010caa885f6b7d1f6160f3796787b826f5899ea6f8",
+    "0x1176a1bd84444c89232ec27754698e5d2e7e1a7f1539f12027f28b23ec9f3d8"
+   ],
+   "data": [
+    "0x2c1564c134c72b0",
+    "0x0"
+   ]
+  }
+ ]
+}
