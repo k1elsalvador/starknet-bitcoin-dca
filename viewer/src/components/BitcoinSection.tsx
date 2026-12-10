@@ -169,8 +169,8 @@ function Deposits({ btc, limit, onAll }: { btc: BitcoinState; limit: number; onA
   const rows = all.slice(0, limit)
   const byTxid = new Map(btc.sweeps.filter((s) => s.record.btcTxid).map((s) => [s.record.btcTxid!, s]))
   return (
-    <div className="purchases">
-      <div className="purchases-head">
+    <div className="box">
+      <div className="box-head">
         <strong>Bitcoin deposits</strong>
         {onAll && all.length > limit && <button type="button" className="btn-link" onClick={onAll}>All ({all.length})</button>}
       </div>
@@ -441,8 +441,8 @@ function sweepPill(v: SweepView): { tone: 'ok' | 'warn' | 'danger' | 'neutral' |
 function Sweeps({ btc }: { btc: BitcoinState }) {
   if (!btc.sweeps.length) return null
   return (
-    <div className="purchases">
-      <div className="purchases-head"><strong>Sweeps</strong></div>
+    <div className="box">
+      <div className="box-head"><strong>Sweeps</strong></div>
       <ul className="stack" style={{ listStyle: 'none', padding: 0, margin: 0 }}>
         {btc.sweeps.map((v) => <SweepRow key={v.record.orderId} v={v} btc={btc} />)}
       </ul>

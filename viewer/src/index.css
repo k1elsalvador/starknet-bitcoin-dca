@@ -258,9 +258,9 @@ details.card > summary { list-style-position: inside; }
 .past { margin-top: 12px; }
 .danger-link { color: var(--red-text); }
 
-.purchases { margin-top: 12px; border: 1px solid var(--border-soft); border-radius: 10px; padding: 10px 12px; }
-.purchases-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
-.purchases-head .btn-link { min-height: 28px; }
+.box { margin-top: 12px; border: 1px solid var(--border-soft); border-radius: 10px; padding: 10px 12px; }
+.box-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.box-head .btn-link { min-height: 28px; }
 .last-buy { background: var(--bg-subtle); border-radius: 8px; padding: 8px 10px; }
 .tx-list { list-style: none; margin: 6px 0 0; padding: 0; font-size: 14px; }
 .tx-list li { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 4px 8px; padding: 6px 0; border-top: 1px solid var(--border-soft); }
@@ -299,3 +299,15 @@ details.card > summary { list-style-position: inside; }
 .wizard .steps { margin-top: 4px; }
 a.btn-primary, a.btn { text-decoration: none; }
 .diag { white-space: pre-wrap; word-break: break-all; font-family: var(--mono); font-size: 12px; background: var(--bg-subtle); border: 1px solid var(--border-soft); border-radius: 8px; padding: 8px; max-height: 240px; overflow: auto; }
+.buy-cards { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.buy-card { border: 1px solid var(--border-soft); border-radius: 10px; padding: 10px 12px; background: #fff; }
+.buy-amount { font-weight: 700; color: var(--navy); }
+.buy-facts { display: flex; flex-wrap: wrap; gap: 2px 14px; margin-top: 4px; }
+.progress { display: flex; flex-wrap: wrap; gap: 3px; margin: 8px 0 2px; }
+.pi { width: 14px; height: 14px; border-radius: 4px; display: inline-flex; align-items: center; justify-content: center; font-size: 10px; line-height: 1; flex: none; }
+.pi-done { background: var(--green); color: #fff; }
+.pi-funded { background: var(--blue-chip-bg); border: 2px solid var(--blue); }
+.pi-approved { border: 1.5px solid #b9bfd3; background: repeating-linear-gradient(135deg, #fff 0 2px, #e6e9f1 2px 4px); }
+.pi-more { width: auto; padding: 0 4px; font-size: 11px; color: var(--muted); }
+.progress-legend { display: flex; flex-wrap: wrap; gap: 2px 12px; font-size: 12px; color: var(--muted); }
+.progress-legend .pi { width: 11px; height: 11px; margin-right: 4px; vertical-align: -1px; font-size: 8px; }

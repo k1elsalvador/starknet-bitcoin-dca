@@ -7,7 +7,7 @@ import { formatDateTime, formatPct, formatPrice, formatSats, shortHex, usdc } fr
 import { verifyReceipt, type VerificationResult } from '../lib/verify'
 import { askJobReceipts } from '../lib/worker'
 import { ExternalLink, Pill } from './kit'
-import { executorText } from './planText'
+import { executorText, runBy } from './planText'
 
 const PAGE = 20
 const operators = new Set(RPC_URLS.map(rpcOperator))
@@ -63,7 +63,7 @@ export function useVerification(rows: Pick<ExecutedRow, 'txHash' | 'ev'>[]): Rec
 }
 
 export function History({ rows, views, now }: { rows: ExecutedRow[]; views: PlanView[]; now: number }) {
-  const { registry, chain, workers, owner, settings } = useApp()
+  const { registry, chain, workers, owner, settings, readOnly } = useApp()
   const [shown, setShown] = useState(PAGE)
   const [times, setTimes] = useState<Record<number, number>>({})
   const [claims, setClaims] = useState<Row[]>([])
@@ -137,53 +137,39 @@ export function History({ rows, views, now }: { rows: ExecutedRow[]; views: Plan
   }
 
   return (
-    <div className="subcard" style={{ marginTop: 16 }}>
-      <div className="field-label" style={{ marginTop: 0 }}>History ({all.length} buy{all.length === 1 ? '' : 's'})</div>
-      <table className="hist">
-        <thead>
-          <tr><th>Date</th><th>Plan</th><th>USDC in</th><th>sats out</th><th>Fee</th><th>Price</th><th>vs oracle</th><th>Tx</th><th>Status</th></tr>
-        </thead>
-        <tbody>
-          {visible.map((r) => (
-            <tr key={key(r)}>
-              <td className="nowrap">{date(r)}</td>
-              <td>#{r.ev.planId.toString()}{r.ev.skipped > 0 && <div className="faint">{r.ev.skipped} skipped</div>}</td>
-              <td className="nowrap">{usdc(r.ev.amountIn)}</td>
-              <td className="nowrap">{formatSats(r.ev.amountOut)}<div className="faint">min {formatSats(r.ev.minOut)}</div></td>
-              <td className="nowrap">{usdc(r.ev.workerFee)}</td>
-              <td className="nowrap">{price(r)}<div className="faint">oracle {oracle(r)}{r.ev.usdcFallback ? ', USDC=1.0 fallback' : ''}</div></td>
-              <td>{delta(r)}</td>
-              <td><ExternalLink href={txUrl(r.txHash)}><span className="mono">{shortHex(r.txHash)}</span></ExternalLink></td>
-              <td><Badge r={results[key(r)]} />{r.source === 'worker' && <div className="faint">from the worker</div>}{mismatch(r)}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      <div className="hist-cards">
-        {visible.map((r) => (
-          <div className="hist-card" key={key(r)}>
-            <div className="row-between"><strong>{date(r)} · Plan #{r.ev.planId.toString()}</strong><Badge r={results[key(r)]} /></div>
-            <dl className="facts small">
-              <div className="fact-row"><dt>USDC in</dt><dd>{usdc(r.ev.amountIn)}</dd></div>
-              <div className="fact-row"><dt>sats out</dt><dd>{formatSats(r.ev.amountOut)} <span className="faint">(min {formatSats(r.ev.minOut)})</span></dd></div>
-              <div className="fact-row"><dt>Worker fee</dt><dd>{usdc(r.ev.workerFee)}</dd></div>
-              <div className="fact-row"><dt>Price</dt><dd>{price(r)}</dd></div>
-              <div className="fact-row"><dt>vs oracle</dt><dd>{delta(r)} <span className="faint">(oracle {oracle(r)})</span></dd></div>
-              {r.source === 'chain' && <div className="fact-row"><dt>Executor</dt><dd className="small">{executorText(r.ev.executor, settings.customWorkers)}</dd></div>}
-              <div className="fact-row"><dt>Tx</dt><dd><ExternalLink href={txUrl(r.txHash)}><span className="mono">{shortHex(r.txHash)}</span></ExternalLink></dd></div>
-            </dl>
-            {r.source === 'worker' && <div className="faint">Row from the worker; proves nothing until verified.</div>}
-            {mismatch(r)}
-          </div>
-        ))}
-      </div>
-      {shown < all.length && <button type="button" className="btn btn-small" style={{ marginTop: 8 }} onClick={() => setShown(shown + PAGE)}>Show {Math.min(PAGE, all.length - shown)} more</button>}
-      <p className="small" style={{ marginBottom: 0 }}>
-        <strong>Totals (verified rows only):</strong>{' '}
-        {verified.length === 0 ? '— (no verified rows yet)' : `${verified.length} buys · ${usdc(sum((r) => r.ev.amountIn))} → ${formatSats(sum((r) => r.ev.amountOut))} · fees ${usdc(sum((r) => r.ev.workerFee))}${deltas.length ? ` · avg ${formatPct(deltas.reduce((a, b) => a + b, 0) / deltas.length, true)} vs oracle` : ''}`}
+    <div>
+      <p className="small" style={{ marginTop: 0 }}>
+        <strong>Totals (verified buys only):</strong>{' '}
+        {verified.length === 0 ? '— (none verified yet)' : `${verified.length} buy${verified.length === 1 ? '' : 's'} · ${usdc(sum((r) => r.ev.amountIn))} → ${formatSats(sum((r) => r.ev.amountOut))} · fees ${usdc(sum((r) => r.ev.workerFee))}${deltas.length ? ` · avg ${formatPct(deltas.reduce((a, b) => a + b, 0) / deltas.length, true)} vs oracle` : ''}`}
       </p>
+      <ol className="buy-cards">
+        {visible.map((r) => (
+          <li className="buy-card" key={key(r)}>
+            <div className="row-between" style={{ alignItems: 'flex-start' }}>
+              <div>
+                <div className="buy-amount">{usdc(r.ev.amountIn)} → {formatSats(r.ev.amountOut)}</div>
+                <div className="small muted">{date(r)} · plan #{r.ev.planId.toString()}{r.ev.skipped > 0 ? ` · ${r.ev.skipped} slot${r.ev.skipped === 1 ? '' : 's'} skipped before it` : ''}</div>
+              </div>
+              <Badge r={results[key(r)]} />
+            </div>
+            <div className="buy-facts small">
+              <span>{price(r)}</span>
+              <span>{delta(r)} vs oracle <span className="faint">({oracle(r)}{r.ev.usdcFallback ? ', USDC=1.0 fallback' : ''})</span></span>
+              <span>fee {usdc(r.ev.workerFee)}</span>
+              <span className="faint">min {formatSats(r.ev.minOut)}</span>
+            </div>
+            <div className="buy-facts small">
+              <ExternalLink href={txUrl(r.txHash)}><span className="mono">{shortHex(r.txHash)}</span></ExternalLink>
+              {r.source === 'chain' && <span className="faint" title={executorText(r.ev.executor, settings.customWorkers)}>run by {runBy(r.ev.executor, owner, readOnly, settings.customWorkers)}</span>}
+            </div>
+            {r.source === 'worker' && <div className="faint">Reported by the worker; proves nothing until verified.</div>}
+            {mismatch(r)}
+          </li>
+        ))}
+      </ol>
+      {shown < all.length && <button type="button" className="btn btn-small" style={{ marginTop: 8 }} onClick={() => setShown(shown + PAGE)}>Show {Math.min(PAGE, all.length - shown)} more</button>}
       <p className="faint">
-        Verified rows are decoded from the registry's Executed events in receipts fetched from {operators.size >= 2 ? `${operators.size} RPC operators (${[...operators].join(', ')})` : 'one RPC operator; two are needed, so nothing can be verified with this build'}, which must agree. Worker claims are what a worker told this page and prove nothing until verified. Updated at {formatDateTime(now)}.
+        Verified buys are decoded from the registry's Executed events in receipts fetched from {operators.size >= 2 ? `${operators.size} RPC operators (${[...operators].join(', ')})` : 'one RPC operator; two are needed, so nothing can be verified with this build'}, which must agree. Worker reports are what a worker told this page and prove nothing until verified. Updated at {formatDateTime(now)}.
       </p>
     </div>
   )

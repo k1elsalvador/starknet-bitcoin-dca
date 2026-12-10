@@ -1,22 +1,22 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useParams } from 'react-router-dom'
 import { useApp } from '../app/AppContext'
-import { DEFAULT_WORKER, REGISTRY, txUrl } from '../lib/config'
+import { REGISTRY, txUrl } from '../lib/config'
 import { stopEverythingCalls } from '../lib/calls'
 import type { ExecutedRow } from '../lib/chain'
 import { authorizedTotal, isLive, planStatus, slotAt, vsOracle, type PlanView } from '../lib/model'
-import { formatAgo, formatCountdown, formatDate, formatDateTime, formatInterval, formatPct, formatPrice, formatSats, fullHex, isZero, parseUsdc, sameAddress, shortHex, usdc } from '../lib/units'
+import { formatAgo, formatCountdown, formatDate, formatDateTime, formatInterval, formatPct, formatPrice, formatSats, parseUsdc, shortHex, usdc } from '../lib/units'
 import { askJobStatus, classifyError, errorLead, type AskState, type JobStatusResult } from '../lib/worker'
 import { Badge, History, rowKey, useVerification } from './History'
 import { ExternalLink, Menu, Modal, Pill, TwoPressButton, useNow } from './kit'
 import { PlanActionDialog, type ActionKind } from './PlanActions'
-import { executorText } from './planText'
+import { executorText, runBy } from './planText'
 import { PlanWizard, useWorkerFee } from './PlanWizard'
 import { TxOutcome, txBusy, WalletCallsPreview } from './WalletCalls'
 import { funding } from './WalletSection'
 import { isPhone } from '../lib/wallet'
 
-/** Middle column: the plans, what is approved, and a summary of the purchases (UX v2 §4, middle). */
+/** Middle column: the plans, what is approved, and a summary of the buys (UX v2 §4, middle). */
 export function PlansSection() {
   const { owner, readOnly, address, ownerState, ownerError, ownerLoading, balances, canSign, connect, wrongChain, walletState } = useApp()
   const now = useNow(15_000)
@@ -35,6 +35,16 @@ export function PlansSection() {
   })
 
   if (wizard) return <PlanWizard onClose={() => setWizard(false)} />
+
+  // Funded buys per plan: the lower of balance and allowance, spent in the order buys come due.
+  const fundedBuys = new Map<bigint, number>()
+  let pool = funded
+  for (const v of sorted) {
+    if (pool === undefined) break
+    const n = Number(pool / v.plan.amountIn) < v.plan.remaining ? Number(pool / v.plan.amountIn) : v.plan.remaining
+    fundedBuys.set(v.plan.id, n)
+    pool -= v.plan.amountIn * BigInt(n)
+  }
 
   return (
     <>
@@ -72,12 +82,13 @@ export function PlansSection() {
             </p>
           )}
           {live.length === 0 && <p className="muted">No active plan.{!readOnly && ' Start a new one any time.'}</p>}
+          {live.length > 0 && <ProgressLegend />}
 
           <div className="plans">
-            {sorted.map((v) => <PlanCard key={v.plan.id.toString()} v={v} now={now} funded={funded} executed={ownerState.executed} />)}
+            {sorted.map((v) => <PlanCard key={v.plan.id.toString()} v={v} now={now} funded={funded} fundedBuys={fundedBuys.get(v.plan.id)} executed={ownerState.executed} />)}
           </div>
 
-          <Purchases rows={ownerState.executed} views={views} now={now} />
+          <BuysSummary rows={ownerState.executed} views={views} now={now} />
 
           {past.length > 0 && (
             <details className="past">
@@ -111,8 +122,8 @@ function useBlockTime(block: number | undefined): number | undefined {
   return t
 }
 
-/** Purchases: totals, the last buy with its on-chain verification, and the full history one click away. */
-function Purchases({ rows, views, now }: { rows: ExecutedRow[]; views: PlanView[]; now: number }) {
+/** Buys: totals, the last buy with its on-chain verification, and the full history one click away. */
+function BuysSummary({ rows, views, now }: { rows: ExecutedRow[]; views: PlanView[]; now: number }) {
   const [full, setFull] = useState(false)
   const last = rows[0]
   const lastRows = useMemo(() => (last ? [last] : []), [last])
@@ -124,17 +135,17 @@ function Purchases({ rows, views, now }: { rows: ExecutedRow[]; views: PlanView[
   const avg = totOut > 0n ? formatPrice((totSwap * 10n ** 10n) / totOut, 8) : undefined
   if (!last) {
     return (
-      <div className="purchases">
-        <div className="purchases-head"><strong>Purchases</strong></div>
+      <div className="box">
+        <div className="box-head"><strong>Buys</strong></div>
         <p className="muted small" style={{ margin: 0 }}>No buys yet. The first one runs when its slot opens.</p>
       </div>
     )
   }
   const delta = vsOracle(last.ev)
   return (
-    <div className="purchases">
-      <div className="purchases-head">
-        <strong>Purchases</strong>
+    <div className="box">
+      <div className="box-head">
+        <strong>Buys</strong>
         <button type="button" className="btn-link" onClick={() => setFull(true)}>Full history ({rows.length})</button>
       </div>
       <p className="small" style={{ margin: '2px 0 8px' }}>{rows.length} buy{rows.length === 1 ? '' : 's'} · {usdc(totIn)} → {formatSats(totOut)}{avg && <> · avg {avg}</>}</p>
@@ -150,7 +161,7 @@ function Purchases({ rows, views, now }: { rows: ExecutedRow[]; views: PlanView[
         </div>
       </div>
       {full && (
-        <Modal title="Purchase history" subtitle="Every buy, read from the registry's events and checked against receipts from two RPC operators." onClose={() => setFull(false)} wide>
+        <Modal title="Buy history" subtitle="Every buy, read from the registry's events and checked against receipts from two RPC operators." onClose={() => setFull(false)} wide>
           <History rows={rows} views={views} now={now} />
           <div className="dialog-actions"><button type="button" className="btn" onClick={() => setFull(false)}>Close</button></div>
         </Modal>
@@ -177,16 +188,7 @@ function StopEverythingDialog({ views, onClose }: { views: PlanView[]; onClose: 
   )
 }
 
-/** "you", "anyone", "K1 worker", a custom worker's label, or a short address (full text in Details). */
-function runBy(executor: string, owner: string | undefined, readOnly: boolean, customs: { label: string; executorAddress: string | null }[]): string {
-  if (isZero(executor)) return 'anyone'
-  if (owner && sameAddress(executor, owner)) return readOnly ? "the owner's own account" : 'you (this wallet)'
-  if (DEFAULT_WORKER.executorAddress && sameAddress(executor, DEFAULT_WORKER.executorAddress)) return 'K1 worker'
-  const c = customs.find((w) => w.executorAddress && sameAddress(w.executorAddress, executor))
-  return c ? c.label : `executor ${shortHex(fullHex(executor))}`
-}
-
-function PlanCard({ v, now, funded, executed }: { v: PlanView; now: number; funded?: bigint; executed: ExecutedRow[] }) {
+function PlanCard({ v, now, funded, fundedBuys, executed }: { v: PlanView; now: number; funded?: bigint; fundedBuys?: number; executed: ExecutedRow[] }) {
   const { readOnly, settings, workers, registry, canSign, owner } = useApp()
   const params = useParams()
   const ref = useRef<HTMLDivElement>(null)
@@ -202,7 +204,6 @@ function PlanCard({ v, now, funded, executed }: { v: PlanView; now: number; fund
   const st = planStatus(v, now, funded)
   const last = executed.find((r) => r.ev.planId === p.id)
   const live = isLive(v)
-  const fullCount = v.created?.remaining
   const slot = slotAt(p, now)
   const dueFor = st.due ? now - slot.slot : 0
 
@@ -233,9 +234,8 @@ function PlanCard({ v, now, funded, executed }: { v: PlanView; now: number; fund
         <span className="plan-title">{usdc(p.amountIn)} every {formatInterval(p.interval)}</span>
         <Pill tone={st.tone} dot>{st.label}</Pill>
       </div>
-      <div className="small">
-        {when && <>{when} · </>}{p.remaining} {fullCount ? `of ${fullCount} ` : ''}left
-      </div>
+      <PlanProgress done={v.executions} funded={live ? fundedBuys ?? 0 : 0} approved={live ? p.remaining - (fundedBuys ?? 0) : 0} unknownFunding={live && fundedBuys === undefined} />
+      {when && <div className="small">{when}</div>}
       {st.note && st.label !== 'Paused' && <div className="small muted">{st.note}{st.label === 'Missed slot' && st.nextBuy ? ` Next: ${formatDateTime(st.nextBuy)}.` : ''}</div>}
       {last && <div className="small">Last: {usdc(last.ev.amountIn)} → {formatSats(last.ev.amountOut)}</div>}
       <div className="small muted">Run by {runBy(p.allowedExecutor, owner, readOnly, settings.customWorkers)}</div>
@@ -288,6 +288,44 @@ function PlanCard({ v, now, funded, executed }: { v: PlanView; now: number; fund
         </dl>
       )}
       {action && <PlanActionDialog plan={p} kind={action} suggestedFee={action === 'raiseFee' ? suggested ?? 100_000n : undefined} onClose={() => setAction(undefined)} />}
+    </div>
+  )
+}
+
+const PI = { done: '✓', funded: '', approved: '' } as const
+
+export function ProgressLegend() {
+  return (
+    <div className="progress-legend" aria-hidden="true">
+      <span><span className="pi pi-done">{PI.done}</span>bought</span>
+      <span><span className="pi pi-funded" />funded (your USDC covers it)</span>
+      <span><span className="pi pi-approved" />approved, not funded yet</span>
+    </div>
+  )
+}
+
+/**
+ * One icon per buy: bought, funded (balance and allowance cover it) or only approved. Shape and fill
+ * differ, not just colour; a text line says the same. Long plans show the last 8 bought and up to 16 ahead.
+ */
+export function PlanProgress({ done, funded, approved, unknownFunding }: { done: number; funded: number; approved: number; unknownFunding?: boolean }) {
+  const doneShown = Math.min(done, 8)
+  const ahead = Math.max(0, Math.min(funded + approved, 24 - doneShown))
+  const icons: ('done' | 'funded' | 'approved')[] = [
+    ...Array<'done'>(doneShown).fill('done'),
+    ...Array.from({ length: ahead }, (_, i) => (i < funded ? 'funded' : 'approved') as 'funded' | 'approved'),
+  ]
+  const moreAhead = funded + approved - ahead
+  const label = `${done} bought${funded + approved > 0 ? unknownFunding ? `, ${funded + approved} to go` : `, ${funded} funded, ${approved} not funded yet` : ''}`
+  if (done + funded + approved === 0) return null
+  return (
+    <div>
+      <div className="progress" role="img" aria-label={label} title={label}>
+        {done > doneShown && <span className="pi pi-more">+{done - doneShown} ✓</span>}
+        {icons.map((k, i) => <span key={i} className={`pi pi-${unknownFunding && k !== 'done' ? 'approved' : k}`}>{k === 'done' ? PI.done : ''}</span>)}
+        {moreAhead > 0 && <span className="pi pi-more">+{moreAhead}</span>}
+      </div>
+      <div className="small muted">{label}</div>
     </div>
   )
 }
