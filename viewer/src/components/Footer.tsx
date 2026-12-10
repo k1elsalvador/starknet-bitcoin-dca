@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useApp } from '../app/AppContext'
-import { BUILD, CHAIN_NAME, IS_MAINNET, PACKAGE_REGISTRY, REGISTRY, RPC_URLS, rpcOperator } from '../lib/config'
-import { exportBackup, importBackup, loadLastExport, loadSettings, parseBackup, type Backup } from '../lib/storage'
+import { BTC_BRIDGE, BUILD, CHAIN_NAME, IS_MAINNET, PACKAGE_REGISTRY, REGISTRY, RPC_URLS, rpcOperator, SWEEP } from '../lib/config'
+import { exportBackup, importBackup, loadGardenAppId, loadLastExport, loadSettings, parseBackup, saveGardenAppId, type Backup } from '../lib/storage'
 import { errorText, formatDateTime, fullHex } from '../lib/units'
 import { deviceNpub, regenerateDeviceKey } from '../lib/worker'
 import { AddressBlock, CopyButton, ExternalLink, Modal, TwoPressButton } from './kit'
@@ -103,6 +103,8 @@ function BackupDialog({ onClose }: { onClose: () => void }) {
 function SettingsDialog({ onClose }: { onClose: () => void }) {
   const { settings, updateSettings } = useApp()
   const [relays, setRelays] = useState(settings.relays.join('\n'))
+  const [mempool, setMempool] = useState(settings.mempoolFallback)
+  const [appId, setAppId] = useState(loadGardenAppId())
   const checksum = useChecksum(REGISTRY)
   const relayList = relays.split(/\s+/).map((r) => r.trim()).filter(Boolean)
   const relaysOk = relayList.length > 0 && relayList.every((r) => /^wss:\/\/[^\s/]+/.test(r))
@@ -126,13 +128,28 @@ function SettingsDialog({ onClose }: { onClose: () => void }) {
         {REGISTRY && <AddressBlock value={REGISTRY} label={`Registry · checksum #${checksum ?? '…'}`} />}
         <p className="faint">The registry, RPC list, tokens and default worker come from this bundle and are never read from browser storage. To verify the bundle: check out commit {BUILD.commit} of {BUILD.repo}, run <span className="mono">npm ci && npm run build</span> in viewer/, and compare the files with what this site serves.</p>
       </div>
+      <div className="subcard">
+        <div className="field-label" style={{ marginTop: 0 }}>Bitcoin sweep (section c)</div>
+        <dl className="facts small">
+          <div className="fact-row"><dt>Garden</dt><dd className="mono">{SWEEP.api}</dd></div>
+          <div className="fact-row"><dt>Sweeps send</dt><dd>{SWEEP.symbol} ({SWEEP.sourceAsset}){SWEEP.standIn && <div className="faint">testnet stand-in for strkBTC, pinned in source</div>}</dd></div>
+          <div className="fact-row"><dt>Garden HTLC (pinned)</dt><dd className="mono" style={{ wordBreak: 'break-all' }}>{fullHex(SWEEP.htlc)}</dd></div>
+          <div className="fact-row"><dt>Refused above</dt><dd>timelock {SWEEP.maxSourceTimelock} Starknet blocks · {SWEEP.sweepCap.toLocaleString('en-US')} sats per sweep · less than {SWEEP.minDestinationBps / 100} % of the amount in BTC</dd></div>
+          <div className="fact-row"><dt>Bitcoin bridge</dt><dd>{BTC_BRIDGE ? <span className="mono">{BTC_BRIDGE.npub}</span> : 'none pinned in this build'}</dd></div>
+        </dl>
+        <label className="radio"><input type="checkbox" checked={mempool} onChange={(e) => setMempool(e.target.checked)} /> Use mempool.space for balance and deposits</label>
+        <p className="faint">mempool.space then sees which addresses this page asks about (your whole destination, for an account key). {IS_MAINNET ? 'Off by default.' : 'On by default in testnet builds.'}</p>
+        <label className="field-label" htmlFor="st-appid">Garden App ID (optional)</label>
+        <input id="st-appid" className="input input-block mono" autoComplete="off" value={appId} onChange={(e) => setAppId(e.target.value)} placeholder="only if Garden starts requiring one" />
+        <p className="faint">Kept for this browser tab only (gone when the tab closes) and sent only to Garden, from this browser. Get one at portal.garden.finance.</p>
+      </div>
       <label className="field-label" htmlFor="st-relays">Nostr relays for the worker (one per line)</label>
       <textarea id="st-relays" className="input input-block mono" value={relays} onChange={(e) => setRelays(e.target.value)} />
       {!relaysOk && <p className="error-text">Each relay must be a wss:// URL.</p>}
-      <p className="faint">Stored in this browser only. Custom RPCs, the registry and the sweep settings are not editable here; section (c) and sweeps arrive in Phase 5.</p>
+      <p className="faint">Stored in this browser only. Custom RPCs, the registry, the Garden HTLC and the sweep limits are not editable here.</p>
       <div className="dialog-actions">
         <button type="button" className="btn" onClick={onClose}>Close</button>
-        <button type="button" className="btn-primary" disabled={!relaysOk} onClick={() => (updateSettings({ ...settings, relays: relayList }), onClose())}>Save relays</button>
+        <button type="button" className="btn-primary" disabled={!relaysOk} onClick={() => (updateSettings({ ...settings, relays: relayList, mempoolFallback: mempool }), saveGardenAppId(appId), onClose())}>Save</button>
       </div>
     </Modal>
   )

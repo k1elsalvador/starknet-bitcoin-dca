@@ -133,18 +133,23 @@ export interface Balances {
   usdc: bigint
   btc: bigint
   allowance: bigint
+  /** Balance of the token a sweep sends (strkBTC; on a testnet stand-in build, that token). */
+  sweepBalance: bigint
+  /** Allowance of that token to the pinned Garden HTLC: must be 0 between sweeps (T21). */
   htlcAllowance: bigint
   at: number
 }
 
-export async function readBalances(c: Chain, info: RegistryInfo, registry: string, owner: string, htlc: string): Promise<Balances> {
-  const [u, bt, al, hal] = await Promise.all([
+export async function readBalances(c: Chain, info: RegistryInfo, registry: string, owner: string, sweepToken: string, htlc: string): Promise<Balances> {
+  const sameToken = BigInt(sweepToken) === BigInt(info.tokenOut)
+  const [u, bt, al, hal, sb] = await Promise.all([
     c.call(info.tokenIn, 'balance_of', [owner]),
     c.call(info.tokenOut, 'balance_of', [owner]),
     c.call(info.tokenIn, 'allowance', [owner, registry]),
-    c.call(info.tokenOut, 'allowance', [owner, htlc]),
+    c.call(sweepToken, 'allowance', [owner, htlc]),
+    sameToken ? Promise.resolve(undefined) : c.call(sweepToken, 'balance_of', [owner]),
   ])
-  return { usdc: u256Of(u), btc: u256Of(bt), allowance: u256Of(al), htlcAllowance: u256Of(hal), at: Date.now() }
+  return { usdc: u256Of(u), btc: u256Of(bt), allowance: u256Of(al), htlcAllowance: u256Of(hal), sweepBalance: sb ? u256Of(sb) : u256Of(bt), at: Date.now() }
 }
 
 export interface OracleQuote {

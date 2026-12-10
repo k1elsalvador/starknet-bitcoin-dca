@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { BitcoinSection } from './components/BitcoinSection'
 import { Navigate, type RouteObject, useRoutes } from 'react-router-dom'
 import { useApp } from './app/AppContext'
 import { Footer } from './components/Footer'
@@ -6,16 +7,6 @@ import { PlansSection } from './components/PlansSection'
 import { Banners, TopBar, WalletChooser } from './components/TopBar'
 import { WalletSection } from './components/WalletSection'
 
-function BitcoinSection() {
-  return (
-    <section className="card" id="bitcoin" aria-labelledby="btc-h">
-      <h2 className="section-title" id="btc-h"><span className="section-tag">(c)</span> Bitcoin wallet</h2>
-      <p className="muted" style={{ margin: 0 }}>
-        Sweeping strkBTC to your own Bitcoin address (through Garden, checked against your own Bitcoin wallet) arrives in the next release. Until then your strkBTC stays in your Starknet wallet, where every buy delivers it.
-      </p>
-    </section>
-  )
-}
 
 function CostPanel() {
   return (

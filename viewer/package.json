@@ -14,6 +14,10 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@noble/curves": "2.0.1",
+    "@noble/hashes": "2.0.1",
+    "@scure/base": "2.0.0",
+    "@scure/bip32": "2.0.1",
     "idb": "^8.0.3",
     "nostr-tools": "^2.24.1",
     "react": "^19.2.7",

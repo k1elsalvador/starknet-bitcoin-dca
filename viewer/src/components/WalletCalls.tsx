@@ -4,14 +4,16 @@
  */
 import type { Call } from 'starknet'
 import { useApp, type TxState } from '../app/AppContext'
-import { DEFAULT_WORKER, REGISTRY, txUrl } from '../lib/config'
-import { formatBps, formatDateTime, formatInterval, rawUsdc, sameAddress, usdc } from '../lib/units'
+import { DEFAULT_WORKER, REGISTRY, SWEEP, txUrl } from '../lib/config'
+import { formatBps, formatDateTime, formatInterval, rawUsdc, sameAddress, satsWithBtc, usdc } from '../lib/units'
 import { AddressBlock, ExternalLink } from './kit'
 
 export function useAddressLabel(): (a: string) => string {
   const { info, tokenNote, address } = useApp()
   return (a: string) => {
     if (sameAddress(a, REGISTRY)) return 'DCA registry (pinned)'
+    if (sameAddress(a, SWEEP.htlc)) return 'Garden HTLC (pinned)'
+    if (SWEEP.standIn && sameAddress(a, SWEEP.token)) return `${SWEEP.symbol} (Garden testnet stand-in for strkBTC, pinned)`
     if (info && sameAddress(a, info.tokenIn)) return tokenNote === 'mock' ? 'USDC (testnet mock, set in the registry)' : 'USDC (pinned)'
     if (info && sameAddress(a, info.tokenOut)) return tokenNote === 'mock' ? 'strkBTC (testnet mock, set in the registry)' : 'strkBTC (pinned)'
     if (BigInt(a) === 0n) return 'anyone may execute'
@@ -25,15 +27,30 @@ const u256 = (lo: string, hi: string) => BigInt(lo) + (BigInt(hi) << 128n)
 
 function Args({ call }: { call: Call }) {
   const label = useAddressLabel()
+  const { info } = useApp()
   const c = (call.calldata ?? []) as string[]
   const A = ({ v }: { v: string }) => <AddressBlock value={v} label={label(v)} />
   const rows: [string, React.ReactNode][] = []
   switch (call.entrypoint) {
     case 'approve': {
       const amt = u256(c[1], c[2])
-      rows.push(['spender', <A v={c[0]} />], ['amount', <><span className="mono">{rawUsdc(amt)}</span> (= {usdc(amt)})</>])
+      const btcSide = sameAddress(call.contractAddress, SWEEP.token) || (info && sameAddress(call.contractAddress, info.tokenOut))
+      rows.push(['spender', <A v={c[0]} />], ['amount', btcSide ? <><span className="mono">{amt.toString()}</span> (= {satsWithBtc(amt)})</> : <><span className="mono">{rawUsdc(amt)}</span> (= {usdc(amt)})</>])
       break
     }
+    case 'initiate': {
+      const sh = (BigInt(c[4]).toString(16).padStart(32, '0') + BigInt(c[5]).toString(16).padStart(32, '0'))
+      rows.push(
+        ['redeemer', <><A v={c[0]} /><span className="faint">Garden's solver, from the order record</span></>],
+        ['timelock', <><span className="mono">{c[1]}</span> Starknet blocks (≈ {formatInterval(Math.round(Number(c[1]) * 1.7))}) before you can refund</>],
+        ['amount', <><span className="mono">{u256(c[2], c[3]).toString()}</span> (= {satsWithBtc(u256(c[2], c[3]))})</>],
+        ['secret_hash', <span className="mono" style={{ wordBreak: 'break-all' }}>{sh}</span>],
+      )
+      break
+    }
+    case 'refund':
+      rows.push(['order_id', <span className="mono" style={{ wordBreak: 'break-all' }}>{c[0]}</span>], ['', 'returns the locked amount to the wallet that started the sweep'])
+      break
     case 'mint': {
       const amt = u256(c[1], c[2])
       rows.push(['to', <A v={c[0]} />], ['amount', <><span className="mono">{rawUsdc(amt)}</span> (= {usdc(amt)})</>])

@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { Call, WalletAccount } from 'starknet'
-import { CONSTANTS, IS_MAINNET, REGISTRY } from '../lib/config'
+import { CONSTANTS, IS_MAINNET, REGISTRY, SWEEP } from '../lib/config'
 import { Chain, readBalances, readOwner, readRegistryInfo, waitForReceipt, type Balances, type OwnerState, type RegistryInfo } from '../lib/chain'
 import { loadSettings, loadWalletPrefs, saveSettings, saveWalletPrefs, storageAvailable, type Settings } from '../lib/storage'
 import { errorText, sameAddress } from '../lib/units'
@@ -65,7 +65,8 @@ interface AppValue {
   refresh: () => Promise<void>
 
   tx: TxState
-  send: (calls: Call[], title: string) => Promise<boolean>
+  /** `onSubmitted` runs as soon as the wallet returns a hash (before the receipt), so callers can record it. */
+  send: (calls: Call[], title: string, onSubmitted?: (hash: string) => void | Promise<void>) => Promise<boolean>
   clearTx: () => void
   canSign: boolean
 
@@ -237,7 +238,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const tasks: Promise<unknown>[] = []
     if (info) {
       tasks.push(
-        readBalances(chain, info, REGISTRY, owner, CONSTANTS.garden.htlc)
+        readBalances(chain, info, REGISTRY, owner, SWEEP.token, SWEEP.htlc)
           .then((b) => (setBalances(b), setBalancesError(undefined)))
           .catch((e) => setBalancesError(errorText(e))),
       )
@@ -260,7 +261,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   // ---- transactions (outcome read from OUR RPCs, not from the wallet's return value)
   const canSign = !!account && !wrongChain && !!REGISTRY && !!info && tokenNote !== 'mismatch'
 
-  const send = useCallback(async (calls: Call[], title: string): Promise<boolean> => {
+  const send = useCallback(async (calls: Call[], title: string, onSubmitted?: (hash: string) => void | Promise<void>): Promise<boolean> => {
     if (!account) {
       await connect()
       return false
@@ -275,6 +276,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
       return false
     }
     setTx({ phase: 'submitted', title, hash })
+    try {
+      await onSubmitted?.(hash)
+    } catch {
+      /* bookkeeping only; the transaction is already on its way */
+    }
     const r = await waitForReceipt(chain, hash)
     if (!r) {
       setTx({ phase: 'not_visible', title, hash })

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useApp } from '../app/AppContext'
-import { CHAIN_NAME, CONSTANTS, contractUrl, POLICY, REGISTRY } from '../lib/config'
+import { CHAIN_NAME, contractUrl, POLICY, REGISTRY, SWEEP } from '../lib/config'
 import { approveCall, mintCall } from '../lib/calls'
 import { authorizedTotal, buysCovered } from '../lib/model'
 import { formatAgo, formatUsdc, fullHex, parseUsdc, satsWithBtc, usdc, usdcInput } from '../lib/units'
@@ -77,15 +77,15 @@ export function WalletSection() {
               <div><button type="button" className="btn-link" onClick={() => setAllowanceOpen(true)}>Change allowance</button></div>
             )}
           </Fact>
-          <Fact label="strkBTC allowance to Garden HTLC">
+          <Fact label={`${SWEEP.symbol} allowance to Garden HTLC`}>
             {balances ? (balances.htlcAllowance === 0n ? <span className="ok-text">0 sats (as it should be)</span> : <span className="error-text">{satsWithBtc(balances.htlcAllowance)}</span>) : '—'}
           </Fact>
         </dl>
       )}
       {balances && balances.htlcAllowance > 0n && info && (
         <div className="notice-danger">
-          Your wallet lets the Garden HTLC move {satsWithBtc(balances.htlcAllowance)} of strkBTC. With a standing allowance, a signed message elsewhere could start a swap you did not intend (T21). Sweeps from this page approve the exact amount in the same transaction, so this should be 0.
-          {!readOnly && <div style={{ marginTop: 8 }}><button type="button" className="btn btn-small" disabled={!canSign || txBusy(tx)} onClick={() => void send([approveCall(info.tokenOut, CONSTANTS.garden.htlc, 0n)], 'Set HTLC allowance to 0')}>Set it to 0</button></div>}
+          Your wallet lets the Garden HTLC move {satsWithBtc(balances.htlcAllowance)} of {SWEEP.symbol}. With a standing allowance, a signed message elsewhere could start a swap you did not intend (T21). Sweeps from this page approve the exact amount in the same transaction, so this should be 0.
+          {!readOnly && <div style={{ marginTop: 8 }}><button type="button" className="btn btn-small" disabled={!canSign || txBusy(tx)} onClick={() => void send([approveCall(SWEEP.token, SWEEP.htlc, 0n)], 'Set HTLC allowance to 0')}>Set it to 0</button></div>}
         </div>
       )}
       {balancesError && <p className="error-text">Could not read balances: {balancesError}</p>}

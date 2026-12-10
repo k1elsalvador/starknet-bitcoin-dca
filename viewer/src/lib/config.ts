@@ -68,3 +68,65 @@ export function rpcOperator(url: string): string {
   const host = new URL(url).hostname.toLowerCase()
   return host.split('.').slice(-2).join('.')
 }
+
+// ------------------------------------------------------------------ leg 2: Bitcoin sweep (Phase 5, ARCHITECTURE.md §5.2)
+
+export type BtcNetworkName = 'mainnet' | 'testnet4'
+export const BTC_NETWORK: BtcNetworkName = IS_MAINNET ? 'mainnet' : 'testnet4'
+
+/**
+ * Testnet-only alternatives to Garden's testnet strkBTC, pinned here in source (not free-form
+ * addresses from the environment). Garden's testnet solver had no strkBTC liquidity on 2026-12-09
+ * (`insufficient liquidity` for bitcoin_testnet:btc → starknet_sepolia:strkbtc at any size), while
+ * starknet_sepolia:wbtc works both ways and uses the SAME HTLC class (0x93efcd75…e05f). Selected with
+ * VITE_SWEEP_ASSET_SN_SEPOLIA; mainnet always sweeps strkBTC from the protocol package.
+ */
+const SEPOLIA_SWEEP_ALTERNATIVES: Record<string, { token: string; htlc: string; symbol: string }> = {
+  'starknet_sepolia:wbtc': {
+    token: '0x0496bef3ed20371382fbe0ca6a5a64252c5c848f9f1f0cccf8110fc4def912d5',
+    htlc: '0x017e710c280d549c3a0d16666c25bb741bfeabee1886a12edc1133ade252035f',
+    symbol: 'WBTC',
+  },
+}
+
+const sweepOverride = IS_MAINNET ? undefined : (import.meta.env.VITE_SWEEP_ASSET_SN_SEPOLIA as string | undefined)?.trim() || undefined
+if (sweepOverride !== undefined && !SEPOLIA_SWEEP_ALTERNATIVES[sweepOverride]) throw new Error(`VITE_SWEEP_ASSET_SN_SEPOLIA: unknown asset ${sweepOverride}`)
+const alt = sweepOverride ? SEPOLIA_SWEEP_ALTERNATIVES[sweepOverride] : undefined
+
+export const SWEEP = {
+  api: CONSTANTS.garden.api,
+  sourceAsset: sweepOverride ?? CONSTANTS.garden.sourceAsset,
+  destinationAsset: CONSTANTS.garden.destinationAsset,
+  token: alt?.token ?? CONSTANTS.tokens.strkbtc.address,
+  symbol: alt?.symbol ?? CONSTANTS.tokens.strkbtc.symbol,
+  htlc: alt?.htlc ?? CONSTANTS.garden.htlc,
+  htlcClassHash: CONSTANTS.garden.htlcClassHash,
+  /** True when the testnet build sweeps a stand-in token instead of strkBTC. */
+  standIn: !!alt,
+  /** Starknet blocks (the HTLC counts blocks, measured 2026-12-09). */
+  maxSourceTimelock: CONSTANTS.MAX_SOURCE_TIMELOCK,
+  minDestinationTimelock: CONSTANTS.garden.minTimelock?.bitcoin ?? 12,
+  /** At most 1.5 % lost between strkBTC sent and BTC received (Garden 30 bps + miner fee, with margin). */
+  minDestinationBps: 9850,
+  /** Garden's own minimum on the Bitcoin side (testnet 50,000; mainnet 10,000 on the strkBTC side). */
+  minSats: IS_MAINNET ? BigInt(CONSTANTS.garden.minSats) : 50_400n,
+  /** Per-sweep cap (M6): testnet = Garden's testnet max; mainnet 0.05 BTC until 6b decides otherwise. */
+  sweepCap: IS_MAINNET ? 5_000_000n : 1_000_000n,
+  /** Nudge to sweep from this balance (DCA-UX §6.1). */
+  threshold: 50_000n,
+} as const
+
+/** mempool.space: opt-in on mainnet (privacy, L8), default on for testnet builds. */
+export const MEMPOOL = {
+  api: IS_MAINNET ? 'https://mempool.space/api' : 'https://mempool.space/testnet4/api',
+  explorer: IS_MAINNET ? 'https://mempool.space' : 'https://mempool.space/testnet4',
+  defaultOn: !IS_MAINNET,
+} as const
+export const btcTxUrl = (txid: string): string => `${MEMPOOL.explorer}/tx/${txid}`
+export const btcAddressUrl = (a: string): string => `${MEMPOOL.explorer}/address/${a}`
+
+/**
+ * Pinned `bitcoin-nostr-bridge` per chain (kinds 3920/3921). `null` until K1 publishes the
+ * production identities; the mainnet and testnet4 instances are separate (handoff/bitcoin-nostr-bridge-history.md §6–7).
+ */
+export const BTC_BRIDGE: { npub: string; relays: readonly string[] } | null = null

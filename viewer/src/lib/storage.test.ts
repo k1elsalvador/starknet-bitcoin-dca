@@ -1,7 +1,13 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it } from 'vitest'
-import { exportBackup, getDb, importBackup, loadSettings, parseBackup, saveSettings, saveWalletPrefs, loadWalletPrefs, sanitizeSettings } from './storage'
+import { MEMPOOL } from './config'
+import { exportBackup, getDb, importBackup, loadSettings, parseBackup, saveSettings, saveWalletPrefs, loadWalletPrefs, sanitizeSettings, type SweepRecord } from './storage'
 
+const SWEEP: SweepRecord = {
+  orderId: 'c5912a8187b8bb63dabf48b4097c99fc691076f85ef117f78dca6d634ef49275', owner: '0x14df0c007a84f8b82bdac010caa885f6b7d1f6160f3796787b826f5899ea6f8', createdAt: 1, sats: '60000',
+  destination: 'tb1qqtu09mraljzyj00fv0ff9wndn64ktuy9rqctr3', path: '0/0', destinationAmount: '59820', secretHash: '60159c00c0ffd6f77b3c623ec61952d117f11fbe22887d3cf66946db5b11e440',
+  sourceAsset: 'starknet_sepolia:wbtc', htlc: '0x17e710c280d549c3a0d16666c25bb741bfeabee1886a12edc1133ade252035f', token: '0x496bef3ed20371382fbe0ca6a5a64252c5c848f9f1f0cccf8110fc4def912d5', timelock: 43200, status: 'initiated',
+}
 const NPUB = 'npub1sg6plzptd64u62a878hep2kev88swjh3tw00gjsfl8f237lmu63q0uf63m'
 
 beforeEach(async () => {
@@ -26,7 +32,7 @@ describe('namespaced storage (§6.1)', () => {
     expect(s.customWorkers).toHaveLength(1)
     expect(s.customWorkers[0].executorAddress).toBeNull()
     expect(s.customWorkers[0].label).toHaveLength(60)
-    expect(s.mempoolFallback).toBe(false)
+    expect(s.mempoolFallback).toBe(MEMPOOL.defaultOn) // a non-boolean is ignored, the build default applies
     expect('registry' in s).toBe(false)
     localStorage.setItem('starknet-bitcoin-dca:v1:wallet', JSON.stringify({ lastAddress: '<script>' }))
     expect(loadWalletPrefs().lastAddress).toBeUndefined()
@@ -39,7 +45,8 @@ describe('backup round trip across two origins (Pages -> localhost)', () => {
     saveSettings({ relays: ['wss://relay.k1.sv', 'wss://two.example'], customWorkers: [{ npub: NPUB, relays: [], label: 'Mine', executorAddress: '0x123' }], mempoolFallback: true })
     const db = await getDb()
     await db.put('btcDestination', { id: 'd1', type: 'xpub', value: 'zpub6r...', scriptType: 'p2wpkh', label: 'Cold', addedAt: 1 })
-    await db.put('sweeps', { orderId: 'o1', sats: 60_000 })
+    await db.put('sweeps', SWEEP)
+    await db.put('sweeps', { orderId: 'f'.repeat(64), owner: '0x1', sats: '1e9', status: 'initiated' } as unknown as SweepRecord) // malformed: dropped on export/import
     const file = JSON.stringify(await exportBackup('https://k1elsalvador.github.io'))
 
     // "origin B": nothing stored yet
@@ -55,16 +62,17 @@ describe('backup round trip across two origins (Pages -> localhost)', () => {
     const s = loadSettings()
     expect(s.relays).toEqual(['wss://relay.k1.sv', 'wss://two.example'])
     expect(s.customWorkers[0]).toMatchObject({ npub: NPUB, label: 'Mine', executorAddress: '0x123' })
-    expect(await db.get('sweeps', 'o1')).toEqual({ orderId: 'o1', sats: 60_000 })
+    expect(await db.get('sweeps', SWEEP.orderId)).toEqual({ ...SWEEP, imported: true })
+    expect(await db.get('sweeps', 'f'.repeat(64))).toBeUndefined()
     // N9: an imported destination must be re-confirmed against the user's wallet before use.
     expect((await db.get('btcDestination', 'd1'))?.needsConfirmation).toBe(true)
 
     // merge again: nothing new
     expect((await importBackup(b, 'merge')).newSweeps).toBe(0)
     // replace
-    await db.put('sweeps', { orderId: 'local-only' })
+    await db.put('sweeps', { ...SWEEP, orderId: 'a'.repeat(64) })
     await importBackup(b, 'replace')
-    expect((await db.getAllKeys('sweeps')).map(String)).toEqual(['o1'])
+    expect((await db.getAllKeys('sweeps')).map(String)).toEqual([SWEEP.orderId])
   })
   it('rejects files that are not a backup of this viewer', () => {
     expect(() => parseBackup('nope')).toThrow(/JSON/)

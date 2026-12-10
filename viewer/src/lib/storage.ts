@@ -5,7 +5,7 @@
  * read from here (H5, T22).
  */
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb'
-import { DB_NAME, NS } from './config'
+import { DB_NAME, MEMPOOL, NS } from './config'
 import { DEFAULT_RELAYS } from './relays'
 
 export interface CustomWorker {
@@ -18,7 +18,7 @@ export interface CustomWorker {
 export interface Settings {
   relays: string[]
   customWorkers: CustomWorker[]
-  /** Phase 5: off by default, privacy note in Settings (L8). */
+  /** mempool.space for section (c): off by default on mainnet (privacy, L8), on by default on testnet builds. */
   mempoolFallback: boolean
 }
 
@@ -29,9 +29,9 @@ export interface WalletPrefs {
   viewOnlyOwner?: string
 }
 
-export const DEFAULT_SETTINGS: Settings = { relays: [...DEFAULT_RELAYS], customWorkers: [], mempoolFallback: false }
+export const DEFAULT_SETTINGS: Settings = { relays: [...DEFAULT_RELAYS], customWorkers: [], mempoolFallback: MEMPOOL.defaultOn }
 
-const K = { settings: `${NS}settings`, wallet: `${NS}wallet`, lastExport: `${NS}lastExport` } as const
+const K = { settings: `${NS}settings`, wallet: `${NS}wallet`, lastExport: `${NS}lastExport`, gardenAppId: `${NS}gardenAppId` } as const
 
 const WSS = /^wss:\/\/[^\s/]+(\/[^\s]*)?$/
 const NPUB = /^npub1[02-9ac-hj-np-z]{58}$/
@@ -54,7 +54,7 @@ export function sanitizeSettings(x: unknown): Settings {
         }]
       }).slice(0, 8)
     : []
-  return { relays: relays.length ? relays : [...DEFAULT_RELAYS], customWorkers, mempoolFallback: o.mempoolFallback === true }
+  return { relays: relays.length ? relays : [...DEFAULT_RELAYS], customWorkers, mempoolFallback: typeof o.mempoolFallback === 'boolean' ? o.mempoolFallback : MEMPOOL.defaultOn }
 }
 
 function readJson(key: string): unknown {
@@ -104,9 +104,74 @@ export interface BtcDestinationRecord {
   needsConfirmation?: boolean
 }
 
+export type SweepStatus = 'created' | 'initiated' | 'redeemed' | 'refunded' | 'expired'
+
+/**
+ * One sweep (ARCHITECTURE.md §6.2 `sweeps`, M6): enough to find the HTLC order on chain and refund
+ * it even if Garden forgets the order. Amounts are decimal strings (JSON export cannot hold bigint).
+ */
 export interface SweepRecord {
+  /** Garden's 256-bit order id (hex, no 0x). */
   orderId: string
-  [k: string]: unknown
+  /** Garden `source_swap.swap_id`. */
+  swapId?: string
+  owner: string
+  createdAt: number
+  sats: string
+  destination: string
+  /** `chain/index` under the saved xpub; absent for a static address. */
+  path?: string
+  destinationAmount: string
+  secretHash: string
+  sourceAsset: string
+  htlc: string
+  token: string
+  timelock: number
+  status: SweepStatus
+  initiateTx?: string
+  /** The HTLC's own order id (felt), from the Initiated event of `initiateTx` (N6). */
+  htlcOrderId?: string
+  initiatedBlock?: number
+  btcTxid?: string
+  refundTx?: string
+  /** Set on import: shown as imported until this browser has seen it on chain. */
+  imported?: boolean
+}
+
+const HEX64 = /^[0-9a-f]{64}$/
+const FELT = /^0x[0-9a-fA-F]{1,64}$/
+const DEC = /^\d{1,20}$/
+const STATUSES: SweepStatus[] = ['created', 'initiated', 'redeemed', 'refunded', 'expired']
+
+/** Strict shape check for sweeps from storage or a backup file (N9: a crafted backup is an injection path). */
+export function sanitizeSweep(x: unknown): SweepRecord | undefined {
+  const r = (typeof x === 'object' && x !== null ? x : {}) as Record<string, unknown>
+  const str = (k: string, re: RegExp, max = 120): string | undefined => (typeof r[k] === 'string' && (r[k] as string).length <= max && re.test(r[k] as string) ? (r[k] as string) : undefined)
+  const orderId = str('orderId', HEX64)
+  const owner = str('owner', FELT)
+  const sats = str('sats', DEC)
+  const destinationAmount = str('destinationAmount', DEC)
+  const secretHash = str('secretHash', HEX64)
+  const htlc = str('htlc', FELT)
+  const token = str('token', FELT)
+  const destination = str('destination', /^(bc|tb)1[02-9ac-hj-np-z]{8,87}$/)
+  const status = STATUSES.find((s) => s === r.status)
+  if (!orderId || !owner || !sats || !destinationAmount || !secretHash || !htlc || !token || !destination || !status) return undefined
+  if (typeof r.timelock !== 'number' || !Number.isInteger(r.timelock) || r.timelock <= 0) return undefined
+  return {
+    orderId, owner, sats, destinationAmount, secretHash, htlc, token, destination, status,
+    timelock: r.timelock,
+    createdAt: typeof r.createdAt === 'number' ? r.createdAt : 0,
+    sourceAsset: typeof r.sourceAsset === 'string' ? r.sourceAsset.slice(0, 60) : '',
+    swapId: str('swapId', /^[0-9a-zA-Z]{1,100}$/),
+    path: str('path', /^[01]\/\d{1,10}$/),
+    initiateTx: str('initiateTx', FELT),
+    htlcOrderId: str('htlcOrderId', FELT),
+    initiatedBlock: typeof r.initiatedBlock === 'number' && Number.isInteger(r.initiatedBlock) ? r.initiatedBlock : undefined,
+    btcTxid: str('btcTxid', HEX64),
+    refundTx: str('refundTx', FELT),
+    imported: r.imported === true ? true : undefined,
+  }
 }
 
 interface AppDB extends DBSchema {
@@ -194,7 +259,10 @@ export function parseBackup(text: string): Backup {
     if (r.scriptType !== 'p2wpkh' && r.scriptType !== 'p2tr') return []
     return [{ id: r.id.slice(0, 80), type: r.type, value: r.value, scriptType: r.scriptType, label: typeof r.label === 'string' ? r.label.slice(0, 60) : '', addedAt: typeof r.addedAt === 'number' ? r.addedAt : 0, needsConfirmation: true }]
   })
-  const sweeps: SweepRecord[] = (Array.isArray(o.sweeps) ? o.sweeps : []).filter((s): s is SweepRecord => typeof (s as SweepRecord)?.orderId === 'string')
+  const sweeps: SweepRecord[] = (Array.isArray(o.sweeps) ? o.sweeps : []).flatMap((s): SweepRecord[] => {
+    const v = sanitizeSweep(s)
+    return v ? [{ ...v, imported: true }] : []
+  })
   return {
     app: 'starknet-bitcoin-dca',
     v: 1,
@@ -229,4 +297,51 @@ export async function importBackup(b: Backup, mode: 'merge' | 'replace'): Promis
   for (const s of b.sweeps) if (mode === 'replace' || !known.has(s.orderId)) await db.put('sweeps', s)
   for (const d of b.btcDestination) await db.put('btcDestination', d)
   return { newSweeps: b.sweeps.filter((s) => !known.has(s.orderId)).length, destinations: b.btcDestination.length }
+}
+
+// ------------------------------------------------------------------ Bitcoin destination and sweeps (Phase 5)
+
+export async function loadDestination(): Promise<BtcDestinationRecord | undefined> {
+  const all = await (await getDb()).getAll('btcDestination')
+  return all.sort((a, b) => b.addedAt - a.addedAt)[0]
+}
+/** One destination at a time: saving replaces any previous one (the continuity check then guards sweeps). */
+export async function saveDestination(d: BtcDestinationRecord): Promise<void> {
+  const db = await getDb()
+  await db.clear('btcDestination')
+  await db.put('btcDestination', d)
+}
+export async function removeDestination(): Promise<void> {
+  await (await getDb()).clear('btcDestination')
+}
+
+export async function listSweeps(): Promise<SweepRecord[]> {
+  const all = await (await getDb()).getAll('sweeps')
+  return all.flatMap((s) => {
+    const v = sanitizeSweep(s)
+    return v ? [v] : []
+  }).sort((a, b) => b.createdAt - a.createdAt)
+}
+export async function putSweep(s: SweepRecord): Promise<void> {
+  const v = sanitizeSweep(s)
+  if (!v) throw new Error('refusing to store a malformed sweep record')
+  await (await getDb()).put('sweeps', v)
+}
+
+/** The user's optional Garden App ID: sessionStorage only, never localStorage (ARCHITECTURE.md §6.2, N9). */
+export function loadGardenAppId(): string {
+  try {
+    return sessionStorage.getItem(K.gardenAppId) ?? ''
+  } catch {
+    return ''
+  }
+}
+export function saveGardenAppId(v: string): void {
+  try {
+    const s = v.trim().slice(0, 200)
+    if (s) sessionStorage.setItem(K.gardenAppId, s)
+    else sessionStorage.removeItem(K.gardenAppId)
+  } catch {
+    /* session storage unavailable: the App ID simply is not kept */
+  }
 }

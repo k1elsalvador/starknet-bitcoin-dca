@@ -1,6 +1,6 @@
-# `viewer/`: Bitcoin DCA viewer (Phase 4: sections (a) and (b))
+# `viewer/`: Bitcoin DCA viewer (Phases 4 and 5: sections (a), (b), (c) and the sweep)
 
-A single static page (React 19 + Vite, no backend) for `DcaRegistry`: connect a Starknet wallet, see USDC and strkBTC balances and allowances, create and manage scheduled buys, and read their history, verified on-chain. Section (c), the Bitcoin destination and the Garden sweep, is Phase 5.
+A single static page (React 19 + Vite, no backend) for `DcaRegistry`: connect a Starknet wallet, see USDC and strkBTC balances and allowances, create and manage scheduled buys, and read their history, verified on-chain. Section (c) shows your own Bitcoin wallet (watch-only) and sweeps strkBTC to it through Garden, user-present and checked field by field.
 
 Canonical address: **https://k1elsalvador.github.io/starknet-bitcoin-dca/**. This build is for **Starknet Sepolia** with the Phase 3 mock tokens and mock oracle (`contracts/deployments/sepolia.json`). Nothing here has value.
 
@@ -38,7 +38,7 @@ RPC endpoints (Sepolia): `starknet-sepolia-rpc.publicnode.com`, `api.zan.top`, `
 
 ## Storage
 
-All keys are prefixed `starknet-bitcoin-dca:v1:`; the IndexedDB database is `starknet-bitcoin-dca`. Stored: relays, custom workers, the last wallet id, an optional read-only owner address, this browser's Nostr transport key (grants nothing), and (Phase 5) Bitcoin destinations and sweep records. Plans and history are always read from the chain.
+All keys are prefixed `starknet-bitcoin-dca:v1:`; the IndexedDB database is `starknet-bitcoin-dca`. Stored: relays, custom workers, the last wallet id, an optional read-only owner address, this browser's Nostr transport key (grants nothing), the Bitcoin destination (public key or address only) and sweep records. The optional Garden App ID lives in sessionStorage (this tab only). Plans and history are always read from the chain; sweep records are bookkeeping that the refund watcher re-checks on chain.
 
 Browser storage belongs to one origin. Moving between hosts (GitHub Pages, `localhost`, your own copy) needs **Backup → Export JSON** on the old one and **Import JSON** on the new one. Imported Bitcoin destinations must be re-confirmed against your own wallet before use (N9).
 
@@ -49,7 +49,7 @@ Browser storage belongs to one origin. Moving between hosts (GitHub Pages, `loca
 - Allowance changes are cumulative: creating a plan approves `current + amount_in × remaining`. Extending adds; cancelling can lower it; **Stop everything** sends `revoke_all()` and `approve(registry, 0)` in one multicall.
 - strkBTC always goes to the plan owner (the contract has no recipient field).
 - Worker answers are hints, rendered as text. Status comes from kind 39930 events of the worker's **pinned** pubkey only.
-- CSP (production `index.html`): `script-src 'self'`, `style-src 'self'`, `connect-src` limited to `wss:` relays, the bundled RPC hosts, Garden and mempool.space (both Phase 5). No remote fonts, scripts or images.
+- CSP (production `index.html`): `script-src 'self'`, `style-src 'self'`, `connect-src` limited to `wss:` relays, the bundled RPC hosts, Garden (mainnet and testnet API) and mempool.space. No remote fonts, scripts or images.
 - Wallet discovery follows get-starknet v4's injected-wallet rule, written out in `src/lib/wallet.ts`; the `get-starknet-core` package itself is not bundled because it ships a module-federation loader (direct `eval`) and writes un-namespaced localStorage keys.
 
 ## Verify a deployed build
@@ -62,6 +62,26 @@ The footer and **Settings and integrity** show the bundle version, the git commi
 - No pinned worker exists on Sepolia yet. A plan can name any executor; the `dca` worker adapter (other repo) or anyone can call `execute`.
 - Minimum interval is 1 hour (contract), minimum buy 20 USDC (viewer and worker policy; the contract accepts from 1 USDC).
 
+## Section (c) and the sweep (Phase 5)
+
+**Destination.** An account public key (`xpub`/`zpub`, testnet `tpub`/`vpub`) or one address, with the script type chosen explicitly (p2wpkh, BIP84, or p2tr, BIP86): many wallets export a BIP84 account as `xpub`/`tpub`, so the prefix does not decide it. The page derives index 0 and the user confirms it against their own wallet before saving, and again after any backup import (N9). Derivation is checked against the published BIP84/BIP86 vectors (`src/lib/btc.test.ts`).
+
+**Balance and deposits** come from the pinned `bitcoin-nostr-bridge` (`chain.xpub.txs`, `chain.xpub.balance`, `chain.address.txs`; requirements in `../../handoff/bitcoin-nostr-bridge-history.md`) or, when none is pinned or the user prefers, mempool.space (off by default on mainnet for privacy, on by default in testnet builds). Both are labelled with their source; nothing is signed on their word. No bridge is pinned yet, so builds use mempool.space.
+
+**Sweep** (`src/lib/garden.ts`, ARCHITECTURE.md §5.2):
+
+1. Next address = first unused receive index from a fresh scan, refused on an incomplete scan, more than 9 above the highest funded index, or above index 19 (`src/lib/destination.ts`). Continuity: every address a past sweep paid and every funded address must derive from the current destination at its path, otherwise sweeps are refused (H5).
+2. The browser asks Garden for a quote and creates the order (`POST /orders`, with `garden-app-id` only if the user set one).
+3. **Fresh `GET /orders/<id>`** and 15 checks: initiator = your wallet, pinned HTLC and token, exact amount, your confirmed destination, ≥ 98.5 % out, same secret hash on both sides, source timelock ≤ 86,400 Starknet blocks, Bitcoin timelock ≥ 12, per-sweep cap, not started, still open. Any failure: nothing to sign.
+4. Calls rebuilt from the record: `[token.approve(HTLC, exact amount), HTLC.initiate(redeemer, timelock, amount, secret_hash)]`, then checked again just before the wallet. Garden's own `approval_transaction` (unlimited) and `initiate_transaction` are never used; nor is `initiate_with_signature`. If any allowance to the HTLC is left, the page refuses to sweep and offers `approve(HTLC, 0)` first.
+5. **Refund watcher**: the HTLC's own `order_id` comes from the `Initiated` event of your initiate transaction; `get_order` tells locked / refundable / closed. The HTLC counts its timelock in **blocks** (`initiated_at` is a block number), so a refund opens after `initiated_at + timelock` (43,200 blocks ≈ 20 h on Sepolia). Then a one-click `refund(order_id)`.
+
+States: Garden "no quotes" / "insufficient liquidity" = sweep disabled with the reason (normal, can last hours); 401/403 = "Garden now requires an App ID" (Settings); network or CORS failure = "cannot verify the order independently", sweep disabled.
+
+**Testnet stand-in.** On 2026-12-09 Garden testnet had no strkBTC liquidity (`bitcoin_testnet:btc → starknet_sepolia:strkbtc` answered `insufficient liquidity` at every size), so the Sepolia build sweeps `starknet_sepolia:wbtc`, which goes through an HTLC of the **same class** (`0x93efcd75…e05f`). It is pinned in source (`SEPOLIA_SWEEP_ALTERNATIVES` in `src/lib/config.ts`) and selected by `VITE_SWEEP_ASSET_SN_SEPOLIA` in `.env`; mainnet always sweeps strkBTC from the protocol package.
+
+**Live harness** (`tools/e2e/sweep.e2e.ts`, not part of `npm test`): runs the page's own `garden.ts` / `htlc.ts` against Garden testnet and Sepolia and writes the verified calls as an `sncast multicall` file, so a CLI account can stand in for a browser wallet.
+
 ## Not in this phase
 
-Section (c) (Bitcoin destination, xpub derivation, balance and deposits through the bridge) and the Garden sweep are Phase 5. The draft preview shows the registry's own oracle floor (`quote_min_out`); AVNU's quote API is not called on Sepolia (no liquidity there).
+Auto-sweep (worker-initiated) is not specified (ARCHITECTURE.md §5.2, decision 3). The draft preview shows the registry's own oracle floor (`quote_min_out`); AVNU's quote API is not called on Sepolia (no liquidity there).
