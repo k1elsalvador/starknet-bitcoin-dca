@@ -4,6 +4,7 @@ import { CONSTANTS, IS_MAINNET, REGISTRY, SWEEP } from '../lib/config'
 import { Chain, readBalances, readOwner, readQuote, readRegistryInfo, waitForReceipt, type Balances, type OwnerState, type RegistryInfo } from '../lib/chain'
 import { loadSettings, loadWalletPrefs, saveSettings, saveWalletPrefs, storageAvailable, type Settings } from '../lib/storage'
 import { errorText, sameAddress } from '../lib/units'
+import { isLive, slotAt } from '../lib/model'
 import { chainNameOf, connectWallet, detectWallets, isAppChain, isUserRejection, sendCalls, switchToAppChain, walletChainId, type DetectedWallet } from '../lib/wallet'
 import { askInfo, classifyError, subscribeStatus, workerList, type AskState, type InfoResult, type SelectedStatus, type WorkerRef } from '../lib/worker'
 
@@ -271,9 +272,25 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     void refresh()
-    const t = setInterval(() => void refresh(), 60_000)
-    return () => clearInterval(t)
   }, [refresh])
+
+  // Re-read every 60 s; every 10 s while a buy is due, so it shows within seconds of landing; and
+  // right after the next slot opens. Also on returning to the tab.
+  useEffect(() => {
+    const now = Math.floor(Date.now() / 1000)
+    const live = (ownerState?.views ?? []).filter((v) => isLive(v) && !v.plan.paused)
+    const due = live.some((v) => slotAt(v.plan, now).open)
+    const next = Math.min(...live.map((v) => slotAt(v.plan, now)).filter((x) => !x.open).map((x) => x.slot))
+    const timers = [setInterval(() => void refresh(), due ? 10_000 : 60_000)]
+    const t2 = Number.isFinite(next) && next - now < 3600 ? setTimeout(() => void refresh(), (next - now + 5) * 1000) : undefined
+    const onVis = () => document.visibilityState === 'visible' && void refresh()
+    document.addEventListener('visibilitychange', onVis)
+    return () => {
+      timers.forEach(clearInterval)
+      if (t2) clearTimeout(t2)
+      document.removeEventListener('visibilitychange', onVis)
+    }
+  }, [refresh, ownerState])
 
   // ---- transactions (outcome read from OUR RPCs, not from the wallet's return value)
   const canSign = !!account && !wrongChain && !!REGISTRY && !!info && tokenNote !== 'mismatch'

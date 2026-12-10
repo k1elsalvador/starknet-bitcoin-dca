@@ -4,8 +4,8 @@ import { useApp } from '../app/AppContext'
 import { REGISTRY, txUrl } from '../lib/config'
 import { stopEverythingCalls } from '../lib/calls'
 import type { ExecutedRow } from '../lib/chain'
-import { authorizedTotal, isLive, planStatus, slotAt, vsOracle, type PlanView } from '../lib/model'
-import { formatAgo, formatCountdown, formatDate, formatDateTime, formatInterval, formatPct, formatPrice, formatSats, parseUsdc, shortHex, usdc } from '../lib/units'
+import { isLive, planStatus, slotAt, vsOracle, type PlanView } from '../lib/model'
+import { formatAgo, formatCountdown, formatDate, isZero, formatDateTime, formatInterval, formatPct, formatPrice, formatSats, parseUsdc, shortHex, usdc } from '../lib/units'
 import { askJobStatus, classifyError, errorLead, type AskState, type JobStatusResult } from '../lib/worker'
 import { Badge, History, rowKey, useVerification } from './History'
 import { ExternalLink, Menu, Modal, Pill, TwoPressButton, useNow } from './kit'
@@ -67,7 +67,6 @@ export function PlansSection() {
                 ? <p className="small"><strong>{isPhone() ? 'Open this page in your wallet app to create a plan' : 'Install a Starknet wallet to create a plan'}</strong> (see the USDC area), or watch an address to look around.</p>
                 : <button type="button" className="btn-primary" disabled={!!address && (wrongChain || !canSign)} onClick={() => (address ? setWizard(true) : void connect())}>{address ? 'Create your first plan' : 'Connect wallet to create a plan'}</button>}
               {address && wrongChain && <p className="field-hint">Switch your wallet to the app's network first.</p>}
-              <p className="faint">Nothing is signed until the last step. Takes about a minute.</p>
             </>
           )}
         </div>
@@ -75,14 +74,13 @@ export function PlansSection() {
 
       {ownerState && views.length > 0 && (
         <>
-          {live.length > 0 && (
+          {live.length > 1 && (
             <p className="summary-line">
-              <strong>{usdc(authorizedTotal(views))}</strong> approved · {live.reduce((s, v) => s + v.plan.remaining, 0)} buys left
-              {f && (f.full ? <> · <span className="ok-text"><span className="dot dot-green" aria-hidden="true" /> fully funded</span></> : <> · <span className="warn-text"><span className="dot dot-gold" aria-hidden="true" /> covers {f.covered}</span></>)}
+              {live.length} plan{live.length === 1 ? '' : 's'} · {live.reduce((s, v) => s + v.plan.remaining, 0)} buys to go
+              {f && !f.full && <> · <span className="warn-text"><span className="dot dot-gold" aria-hidden="true" /> USDC for {f.covered}</span></>}
             </p>
           )}
           {live.length === 0 && <p className="muted">No active plan.{!readOnly && ' Start a new one any time.'}</p>}
-          {live.length > 0 && <ProgressLegend />}
 
           <div className="plans">
             {sorted.map((v) => <PlanCard key={v.plan.id.toString()} v={v} now={now} funded={funded} fundedBuys={fundedBuys.get(v.plan.id)} executed={ownerState.executed} />)}
@@ -224,7 +222,7 @@ function PlanCard({ v, now, funded, fundedBuys, executed }: { v: PlanView; now: 
 
   const when = !live ? null
     : p.paused ? 'Paused'
-    : st.due ? `Due now · window closes ${formatCountdown(slot.slot + p.window - now)}`
+    : st.due ? 'Buying now…'
     : st.nextBuy !== null ? `Next buy ${formatCountdown(st.nextBuy - now)}`
     : null
 
@@ -232,13 +230,12 @@ function PlanCard({ v, now, funded, fundedBuys, executed }: { v: PlanView; now: 
     <div ref={ref} className={`plan-card${highlighted ? ' highlight' : ''}`} id={`plan-${p.id}`}>
       <div className="row-between">
         <span className="plan-title">{usdc(p.amountIn)} every {formatInterval(p.interval)}</span>
-        <Pill tone={st.tone} dot>{st.label}</Pill>
+        {st.label !== 'Active' && st.label !== 'Due now' && <Pill tone={st.tone} dot>{st.label}</Pill>}
       </div>
       <PlanProgress done={v.executions} funded={live ? fundedBuys ?? 0 : 0} approved={live ? p.remaining - (fundedBuys ?? 0) : 0} unknownFunding={live && fundedBuys === undefined} />
-      {when && <div className="small">{when}</div>}
+      {when && <div className="small">{st.due && <span className="dot dot-blue dot-pulse" aria-hidden="true" />}{when}</div>}
       {st.note && st.label !== 'Paused' && <div className="small muted">{st.note}{st.label === 'Missed slot' && st.nextBuy ? ` Next: ${formatDateTime(st.nextBuy)}.` : ''}</div>}
-      {last && <div className="small">Last: {usdc(last.ev.amountIn)} → {formatSats(last.ev.amountOut)}</div>}
-      <div className="small muted">Run by {runBy(p.allowedExecutor, owner, readOnly, settings.customWorkers)}</div>
+      {!isZero(p.allowedExecutor) && <div className="small muted">Only {runBy(p.allowedExecutor, owner, readOnly, settings.customWorkers)} can run it</div>}
 
       {p.maxWorkerFee === 0n && live && <p className="warn-text small">Max fee per buy is 0: a worker that charges a fee will not run this plan.</p>}
       {st.due && dueFor > 3600 && <div className="notice-warn">A buy has been due for {formatAgo(dueFor).replace(' ago', '')} and nothing ran. Anyone allowed can execute a due plan; your USDC stays in your wallet meanwhile.</div>}
@@ -261,7 +258,7 @@ function PlanCard({ v, now, funded, fundedBuys, executed }: { v: PlanView; now: 
         {live && !readOnly && (
           <Menu label={`Plan #${p.id} options`} items={[
             { label: 'Limits (slippage, fee, window)', onClick: () => setAction('limits'), disabled: !canSign },
-            { label: 'Who runs it (executor)', onClick: () => setAction('executor'), disabled: !canSign },
+            ...(isZero(p.allowedExecutor) ? [] : [{ label: 'Let anyone run it', onClick: () => setAction('executor'), disabled: !canSign }]),
             { label: 'Set number of buys', onClick: () => setAction('extend'), disabled: !canSign },
             { label: 'Cancel plan', onClick: () => setAction('cancel'), disabled: !canSign, danger: true },
           ]} />
@@ -271,9 +268,9 @@ function PlanCard({ v, now, funded, fundedBuys, executed }: { v: PlanView; now: 
       {open && (
         <dl className="facts small plan-details">
           <div className="fact-row"><dt>Plan</dt><dd>#{p.id.toString()}{v.created?.firstAt ? ` · first slot ${formatDate(v.created.firstAt)}` : ''}</dd></div>
-          {live && st.nextBuy !== null && !p.paused && <div className="fact-row"><dt>{st.due ? 'Due since' : 'Next buy'}</dt><dd>{formatDateTime(st.due ? slot.slot : st.nextBuy)}</dd></div>}
-          {live && <div className="fact-row"><dt>Window</dt><dd>{formatInterval(p.window)} after each slot</dd></div>}
-          <div className="fact-row"><dt>Limits</dt><dd>slippage ≤ {p.maxSlippageBps} bps · max fee per buy {usdc(p.maxWorkerFee)}{workerFee.fee !== undefined && <span className="faint"> (worker asks {usdc(workerFee.fee)})</span>}</dd></div>
+          {live && st.nextBuy !== null && !p.paused && <div className="fact-row"><dt>{st.due ? 'Due since' : 'Next buy'}</dt><dd>{formatDateTime(st.due ? slot.slot : st.nextBuy)}{st.due && <span className="faint"> · may run until {formatDateTime(slot.slot + p.window)}</span>}</dd></div>}
+          {live && <div className="fact-row"><dt>Late buys</dt><dd>may run up to {formatInterval(p.window)} after their time</dd></div>}
+          <div className="fact-row"><dt>Limits</dt><dd>price protection {(p.maxSlippageBps / 100).toFixed(2)} % · max fee per buy {usdc(p.maxWorkerFee)}{workerFee.fee !== undefined && <span className="faint"> (worker asks {usdc(workerFee.fee)})</span>}</dd></div>
           <div className="fact-row"><dt>Executor</dt><dd className="small">{executorText(p.allowedExecutor, settings.customWorkers)}</dd></div>
           {last && <div className="fact-row"><dt>Last buy</dt><dd>{usdc(last.ev.amountIn)} → {formatSats(last.ev.amountOut)} · fee {usdc(last.ev.workerFee)}</dd></div>}
           {live && workers.length > 0 && (
@@ -294,19 +291,9 @@ function PlanCard({ v, now, funded, fundedBuys, executed }: { v: PlanView; now: 
 
 const PI = { done: '✓', funded: '', approved: '' } as const
 
-export function ProgressLegend() {
-  return (
-    <div className="progress-legend" aria-hidden="true">
-      <span><span className="pi pi-done">{PI.done}</span>bought</span>
-      <span><span className="pi pi-funded" />funded (your USDC covers it)</span>
-      <span><span className="pi pi-approved" />approved, not funded yet</span>
-    </div>
-  )
-}
-
 /**
- * One icon per buy: bought, funded (balance and allowance cover it) or only approved. Shape and fill
- * differ, not just colour; a text line says the same. Long plans show the last 8 bought and up to 16 ahead.
+ * One icon per buy: bought (✓), to go, or to go but not covered by your USDC (hatched). Shape and
+ * fill differ, not just colour, and the text line below says the same. Long plans show the last 8 bought and up to 16 ahead.
  */
 export function PlanProgress({ done, funded, approved, unknownFunding }: { done: number; funded: number; approved: number; unknownFunding?: boolean }) {
   const doneShown = Math.min(done, 8)
@@ -316,7 +303,8 @@ export function PlanProgress({ done, funded, approved, unknownFunding }: { done:
     ...Array.from({ length: ahead }, (_, i) => (i < funded ? 'funded' : 'approved') as 'funded' | 'approved'),
   ]
   const moreAhead = funded + approved - ahead
-  const label = `${done} bought${funded + approved > 0 ? unknownFunding ? `, ${funded + approved} to go` : `, ${funded} funded, ${approved} not funded yet` : ''}`
+  const toGo = funded + approved
+  const label = `${done} bought${toGo > 0 ? ` · ${toGo} to go` : ''}${!unknownFunding && approved > 0 ? ` (${approved} need more USDC)` : ''}`
   if (done + funded + approved === 0) return null
   return (
     <div>
