@@ -14,6 +14,7 @@ import { executorText } from './planText'
 import { PlanWizard, useWorkerFee } from './PlanWizard'
 import { TxOutcome, txBusy, WalletCallsPreview } from './WalletCalls'
 import { funding } from './WalletSection'
+import { isPhone } from '../lib/wallet'
 
 /** Middle column: the plans, what is approved, and a summary of the purchases (UX v2 §4, middle). */
 export function PlansSection() {
@@ -33,6 +34,8 @@ export function PlansSection() {
     return (sa.nextBuy ?? Infinity) - (sb.nextBuy ?? Infinity)
   })
 
+  if (wizard) return <PlanWizard onClose={() => setWizard(false)} />
+
   return (
     <>
       <div className="col-head">
@@ -51,7 +54,7 @@ export function PlansSection() {
               <p style={{ marginTop: 0 }}><strong>Buy bitcoin with USDC on a schedule.</strong></p>
               <p className="muted">A plan buys strkBTC with a fixed amount of your USDC, for example every week. The USDC stays in your wallet until each buy, and the bitcoin always goes to your own wallet. Pause or cancel any time.</p>
               {!address && walletState === 'none'
-                ? <p className="small"><strong>Install a Starknet wallet to create a plan</strong> (see the USDC column), or watch an address to look around.</p>
+                ? <p className="small"><strong>{isPhone() ? 'Open this page in your wallet app to create a plan' : 'Install a Starknet wallet to create a plan'}</strong> (see the USDC area), or watch an address to look around.</p>
                 : <button type="button" className="btn-primary" disabled={!!address && (wrongChain || !canSign)} onClick={() => (address ? setWizard(true) : void connect())}>{address ? 'Create your first plan' : 'Connect wallet to create a plan'}</button>}
               {address && wrongChain && <p className="field-hint">Switch your wallet to the app's network first.</p>}
               <p className="faint">Nothing is signed until the last step. Takes about a minute.</p>
@@ -88,7 +91,6 @@ export function PlansSection() {
         </>
       )}
 
-      {wizard && <PlanWizard onClose={() => setWizard(false)} />}
       {stopOpen && <StopEverythingDialog onClose={() => setStopOpen(false)} views={live} />}
     </>
   )

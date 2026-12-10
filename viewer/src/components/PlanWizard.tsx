@@ -5,7 +5,7 @@ import { createPlansCalls, draftsTotal, type PlanDraft } from '../lib/calls'
 import { readQuote, type OracleQuote } from '../lib/chain'
 import { costFraction, validateDraft } from '../lib/model'
 import { errorText, formatBps, formatDateTime, formatInterval, formatPct, formatPrice, formatSats, formatUsdc, fullHex, isStarknetAddress, parseUsdc, sameAddress, usdc } from '../lib/units'
-import { AddressBlock, Modal } from './kit'
+import { AddressBlock } from './kit'
 import { TxOutcome, txBusy, WalletCallsPreview } from './WalletCalls'
 
 type Unit = 3600 | 86400 | 604800
@@ -56,6 +56,14 @@ export function PlanWizard({ onClose }: { onClose: () => void }) {
   const [quote, setQuote] = useState<{ q?: OracleQuote; error?: string; loading: boolean }>({ loading: false })
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => clearTx(), [])
+  // The wizard takes the Plans column's place; on a phone, bring it into view. Escape closes it.
+  useEffect(() => {
+    document.getElementById('plans')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && (clearTx(), onClose())
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   const now = Math.floor(Date.now() / 1000)
   // 'As soon as possible' is frozen when the preview opens, so the preview shows exactly what is signed.
@@ -138,7 +146,12 @@ export function PlanWizard({ onClose }: { onClose: () => void }) {
   )
 
   return (
-    <Modal title="New plan" subtitle="Nothing is signed until the last step." onClose={() => (clearTx(), onClose())} wide>
+    <section className="wizard" aria-labelledby="wizard-h">
+      <div className="col-head">
+        <h2 className="col-title" id="wizard-h">New plan</h2>
+        <button type="button" className="menu-btn" aria-label="Close the new plan" title="Close" onClick={() => (clearTx(), onClose())}>✕</button>
+      </div>
+      <p className="dialog-sub" style={{ marginTop: 0 }}>Nothing is signed until the last step. Your USDC stays visible on the left.</p>
       {nav}
       {step === 1 && (
         <>
@@ -322,6 +335,6 @@ export function PlanWizard({ onClose }: { onClose: () => void }) {
         )}
         {done && <button type="button" className="btn-primary" onClick={() => (clearTx(), onClose())}>Close</button>}
       </div>
-    </Modal>
+    </section>
   )
 }

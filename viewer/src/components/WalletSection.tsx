@@ -1,11 +1,12 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useApp } from '../app/AppContext'
 import { CHAIN_NAME, contractUrl, POLICY, REGISTRY, SWEEP } from '../lib/config'
 import { approveCall, mintCall } from '../lib/calls'
 import { authorizedTotal, eligibleNow, fundedAmount, isLive, slotAt, type PlanView } from '../lib/model'
 import { formatAgo, formatUsdc, fullHex, isStarknetAddress, parseUsdc, satsWithBtc, shortHex, usdc, usdcInput } from '../lib/units'
-import { AddressBlock, Big, Fact, Menu, Modal, PhoneDialog, useNow } from './kit'
+import { AddressBlock, Big, Fact, Menu, Modal, pageUrl, useNow, WalletHelpDialog } from './kit'
+import { braavosDappLink, isPhone } from '../lib/wallet'
 import { CallsReviewDialog, TxOutcome, txBusy, WalletCallsPreview } from './WalletCalls'
 
 /** First 8 hex of sha256(full address), for comparing with the README by eye (DCA-UX §3.4). */
@@ -44,6 +45,7 @@ export function UsdcColumn() {
   const [watchText, setWatchText] = useState('')
   const views = ownerState?.views ?? []
   const f = funding(balances, views)
+  const phone = useMemo(isPhone, [])
   const ageS = balances ? (now * 1000 - balances.at) / 1000 : undefined
 
   const header = (
@@ -69,11 +71,21 @@ export function UsdcColumn() {
         <p className="muted" style={{ marginTop: 0 }}>Your Starknet wallet holds the USDC. Each buy takes only what its plan allows.</p>
         {walletState === 'none' ? (
           <>
-            <p><strong>No Starknet wallet in this browser.</strong> Install Ready (Argent X) or Braavos, then reload. On a phone, open this page inside the wallet app's browser.</p>
-            <div className="row">
-              <button type="button" className="btn" onClick={() => location.reload()}>Reload</button>
-              <button type="button" className="btn" onClick={() => setDlg('phone')}>Open on your phone</button>
-            </div>
+            {phone ? (
+              <>
+                <p><strong>Open this page in your wallet app.</strong> On a phone the wallet connects only inside its own app browser, not in Safari or Chrome.</p>
+                <a className="btn-primary btn-block" href={braavosDappLink(pageUrl())}>Open in Braavos</a>
+                <button type="button" className="btn-link" onClick={() => setDlg('phone')}>Ready or another wallet app</button>
+              </>
+            ) : (
+              <>
+                <p><strong>No Starknet wallet in this browser.</strong> Install Ready (Argent X) or Braavos, then reload.</p>
+                <div className="row">
+                  <button type="button" className="btn" onClick={() => setDlg('phone')}>Install a wallet</button>
+                  <button type="button" className="btn" onClick={() => location.reload()}>Reload</button>
+                </div>
+              </>
+            )}
           </>
         ) : (
           <>
@@ -89,7 +101,7 @@ export function UsdcColumn() {
           <input className="input mono" style={{ flex: 1, minWidth: 0 }} placeholder="0x… Starknet address" value={watchText} onChange={(e) => setWatchText(e.target.value)} aria-label="Address to watch" />
           <button type="button" className="btn btn-small" disabled={!isStarknetAddress(watchText)} onClick={() => navigate(`/watch/${fullHex(watchText.trim())}`)}>Watch</button>
         </div>
-        {dlg === 'phone' && <PhoneDialog onClose={() => setDlg(undefined)} />}
+        {dlg === 'phone' && <WalletHelpDialog onClose={() => setDlg(undefined)} />}
       </>
     )
   }

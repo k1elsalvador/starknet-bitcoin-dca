@@ -154,13 +154,15 @@ export function AppProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     const look = () => {
       const w = detectWallets()
-      setWallets(w)
+      setWallets((prev) => (prev.length === w.length && prev.every((p, i) => p.wallet === w[i].wallet) ? prev : w))
       setWalletState((s) => (s === 'none' && w.length ? 'idle' : s))
     }
     look()
-    const t1 = setTimeout(look, 600)
-    const t2 = setTimeout(look, 2000)
-    return () => (clearTimeout(t1), clearTimeout(t2))
+    // Extensions inject at different times; mobile in-app browsers can take several seconds.
+    const timers = [300, 800, 1500, 3000, 6000, 10_000].map((ms) => setTimeout(look, ms))
+    const onVisible = () => document.visibilityState === 'visible' && look()
+    document.addEventListener('visibilitychange', onVisible)
+    return () => (timers.forEach(clearTimeout), document.removeEventListener('visibilitychange', onVisible))
   }, [])
 
   const attach = useCallback(async (w: DetectedWallet, acc: WalletAccount) => {

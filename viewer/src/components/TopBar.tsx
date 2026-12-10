@@ -1,6 +1,7 @@
 import { useApp, walletChainName } from '../app/AppContext'
 import { CHAIN_NAME, IS_MAINNET, PACKAGE_REGISTRY, REGISTRY } from '../lib/config'
 import { isLive, planStatus, slotAt, type PlanView } from '../lib/model'
+import { isPhone } from '../lib/wallet'
 import { formatAgo, formatCountdown, shortHex } from '../lib/units'
 import { AddressBlock, Modal, useNow } from './kit'
 
@@ -37,7 +38,7 @@ export function outcome(views: PlanView[], now: number, funded: bigint | undefin
   return { text: `Next buy ${formatCountdown(next - now)}`, dot: st.some((x) => x.s.tone === 'warn') ? 'dot-gold' : 'dot-green' }
 }
 
-export function TopBar({ onWorker }: { onWorker: () => void }) {
+export function TopBar({ onWorker, onInstall }: { onWorker: () => void; onInstall: () => void }) {
   const { wallets, walletState, address, wrongChain, connect, owner, readOnly, ownerState, balances } = useApp()
   const now = useNow(15_000)
   const funded = balances ? (balances.usdc < balances.allowance ? balances.usdc : balances.allowance) : undefined
@@ -46,7 +47,7 @@ export function TopBar({ onWorker }: { onWorker: () => void }) {
     walletState === 'connecting' ? 'Approve in wallet…'
     : address ? (wrongChain ? 'Wrong network' : shortHex(address))
     : readOnly && owner ? `Watching ${shortHex(owner)}`
-    : wallets.length === 0 ? 'Install a wallet'
+    : wallets.length === 0 ? (isPhone() ? 'Open in wallet app' : 'Install a wallet')
     : 'Connect wallet'
   return (
     <header className="topbar">
@@ -61,7 +62,7 @@ export function TopBar({ onWorker }: { onWorker: () => void }) {
       <button
         type="button"
         className={`topbar-pill${wrongChain ? ' danger' : ''}${address || owner ? ' mono' : ''}`}
-        onClick={() => (address || owner ? document.getElementById('usdc')?.scrollIntoView({ behavior: 'smooth' }) : void connect())}
+        onClick={() => (address || owner ? document.getElementById('usdc')?.scrollIntoView({ behavior: 'smooth' }) : wallets.length === 0 ? onInstall() : void connect())}
       >
         {walletLabel}
       </button>

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import qrcode from 'qrcode-generator'
+import { braavosDappLink, isPhone } from '../lib/wallet'
 import type { Tone } from '../lib/model'
 import { fullHex, groupAddress, shortHex } from '../lib/units'
 
@@ -192,5 +193,46 @@ export function Big({ children, sub }: { children: ReactNode; sub?: ReactNode })
       <div className="big-value">{children}</div>
       {sub && <div className="big-sub">{sub}</div>}
     </div>
+  )
+}
+
+/**
+ * "Install a wallet" help. Desktop: the two extensions and a QR to continue on a phone.
+ * Phone: open this page inside the wallet app's browser (that is where the wallet connects).
+ */
+export function WalletHelpDialog({ onClose }: { onClose: () => void }) {
+  const url = pageUrl()
+  if (isPhone()) {
+    return (
+      <Modal title="Use your wallet app" subtitle="On a phone, the wallet connects only inside its own app browser. A normal browser (Safari, Chrome) cannot see it." onClose={onClose}>
+        <a className="btn-primary btn-block" href={braavosDappLink(url)}>Open in Braavos</a>
+        <p className="faint">Opens this page inside the Braavos app, if it is installed.</p>
+        <div className="subcard" style={{ marginTop: 12 }}>
+          <div className="field-label" style={{ marginTop: 0 }}>Ready (Argent) or any other wallet app</div>
+          <p className="small" style={{ margin: '0 0 8px' }}>Copy the link, open the wallet app, go to its browser (Ready: Discover / Browser; Braavos: Browser) and paste it.</p>
+          <div className="row"><span className="mono small" style={{ overflowWrap: 'anywhere' }}>{url}</span><CopyButton text={url} label="Copy link" /></div>
+        </div>
+        <p className="faint">No wallet app yet? Install Braavos or Ready from your app store, then come back to this link.</p>
+        <div className="dialog-actions"><button type="button" className="btn" onClick={onClose}>Close</button></div>
+      </Modal>
+    )
+  }
+  return (
+    <Modal title="Install a Starknet wallet" subtitle="This page needs a browser wallet to sign. Watching an address needs none." onClose={onClose}>
+      <div className="stack">
+        <div><ExternalLink href="https://www.ready.co/">Ready (formerly Argent X): browser extension</ExternalLink></div>
+        <div><ExternalLink href="https://braavos.app/">Braavos: browser extension</ExternalLink></div>
+      </div>
+      <p className="small">After installing, reload this page. Your wallet asks before connecting; connecting signs nothing.</p>
+      <div className="subcard" style={{ marginTop: 12 }}>
+        <div className="field-label" style={{ marginTop: 0 }}>Or continue on your phone</div>
+        <div style={{ display: 'flex', justifyContent: 'center', margin: '4px 0' }}><QrCode text={url} size={150} /></div>
+        <p className="faint" style={{ marginBottom: 0 }}>Scan it, then open the link inside the Braavos or Ready app's browser. The code holds only this page's address.</p>
+      </div>
+      <div className="dialog-actions">
+        <button type="button" className="btn" onClick={() => location.reload()}>Reload</button>
+        <button type="button" className="btn" onClick={onClose}>Close</button>
+      </div>
+    </Modal>
   )
 }

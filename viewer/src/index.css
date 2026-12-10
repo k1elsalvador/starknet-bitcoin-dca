@@ -295,3 +295,6 @@ details.card > summary { list-style-position: inside; }
   .dash { flex: 1; min-height: 0; align-items: stretch; }
   .col { overflow-y: auto; min-height: 0; }
 }
+.wizard .dialog-actions { bottom: -16px; padding-bottom: 12px; margin-bottom: -4px; }
+.wizard .steps { margin-top: 4px; }
+a.btn-primary, a.btn { text-decoration: none; }

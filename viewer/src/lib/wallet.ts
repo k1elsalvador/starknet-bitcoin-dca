@@ -23,8 +23,11 @@ export interface StarknetWindowObject {
   off: (...a: unknown[]) => void
 }
 
-const FULL_WALLET_KEYS = ['id', 'name', 'version', 'icon', 'request', 'on', 'off'] as const
-const isFullWallet = (x: unknown): x is StarknetWindowObject => x !== null && typeof x === 'object' && FULL_WALLET_KEYS.every((k) => k in (x as object))
+// get-starknet also requires version, icon, on and off; some mobile in-app browsers inject a leaner
+// object (or add those later), so only what this page needs to talk to the wallet is required here.
+const WALLET_KEYS = ['id', 'name', 'request'] as const
+const isFullWallet = (x: unknown): x is StarknetWindowObject =>
+  x !== null && typeof x === 'object' && WALLET_KEYS.every((k) => k in (x as object)) && typeof (x as { request?: unknown }).request === 'function'
 
 export interface DetectedWallet {
   id: string
@@ -39,7 +42,7 @@ export function detectWallets(): DetectedWallet[] {
     if (!key.startsWith('starknet')) continue
     const w = (window as unknown as Record<string, unknown>)[key]
     if (!isFullWallet(w) || out.some((o) => o.wallet === w || o.id === w.id)) continue
-    const icon = typeof w.icon === 'string' ? w.icon : w.icon?.light
+    const icon = typeof w.icon === 'string' ? w.icon : w.icon && typeof w.icon === 'object' ? w.icon.light : undefined
     // Only inline data: icons are rendered (CSP img-src 'self' data:; no remote images).
     out.push({ id: w.id, name: w.name, icon: icon?.startsWith('data:image/') ? icon : undefined, wallet: w })
   }
@@ -85,3 +88,21 @@ export function isUserRejection(e: unknown): boolean {
   const m = (e instanceof Error ? e.message : typeof e === 'object' && e !== null ? JSON.stringify(e) : String(e)).toLowerCase()
   return /reject|denied|cancel|user abort|declined|refused|not allowed/.test(m)
 }
+
+/**
+ * A phone or tablet, from the device itself (UA client hints, user agent, iPadOS touch), not from the
+ * window width: a narrow desktop window is not a phone, and a phone has no wallet extension to install.
+ */
+export function isPhone(): boolean {
+  const nav = navigator as Navigator & { userAgentData?: { mobile?: boolean } }
+  if (nav.userAgentData?.mobile) return true
+  if (/Android|iPhone|iPad|iPod|Mobile|Opera Mini|IEMobile/i.test(nav.userAgent)) return true
+  return /Macintosh/.test(nav.userAgent) && nav.maxTouchPoints > 1 // iPadOS reports a desktop UA
+}
+
+/**
+ * Opens a page inside the Braavos app's browser (format from Braavos's starknet-deeplink library:
+ * `https://starknet.app.link/dapp/<url without https://>`). Not tied to a network: the wallet's own
+ * network setting applies, and the page warns when it differs.
+ */
+export const braavosDappLink = (pageUrl: string): string => `https://starknet.app.link/dapp/${pageUrl.replace(/^https?:\/\//, '')}`
