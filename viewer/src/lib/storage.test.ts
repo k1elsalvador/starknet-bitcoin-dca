@@ -78,4 +78,12 @@ describe('backup round trip across two origins (Pages -> localhost)', () => {
     expect(() => parseBackup('nope')).toThrow(/JSON/)
     expect(() => parseBackup('{"app":"other","v":1}')).toThrow(/Not a backup/)
   })
+  it('carries the Starknet address so another device can open the same plans', async () => {
+    const owner = '0x25c49e4faf27d9cf944281498e0c1c54027b5b530b596cbfe4c6383419abee9'
+    const b = parseBackup(JSON.stringify(await exportBackup('https://k1elsalvador.github.io', owner)))
+    expect(b.owner).toBe('0x025c49e4faf27d9cf944281498e0c1c54027b5b530b596cbfe4c6383419abee9')
+    // older backups have none; a crafted value is dropped, never trusted
+    expect(parseBackup('{"app":"starknet-bitcoin-dca","v":1}').owner).toBeUndefined()
+    expect(parseBackup('{"app":"starknet-bitcoin-dca","v":1,"owner":"<img src=x>"}').owner).toBeUndefined()
+  })
 })

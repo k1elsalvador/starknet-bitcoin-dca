@@ -7,6 +7,7 @@
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb'
 import { DB_NAME, MEMPOOL, NS } from './config'
 import { DEFAULT_RELAYS } from './relays'
+import { fullHex, isStarknetAddress } from './units'
 
 export interface CustomWorker {
   npub: string
@@ -222,18 +223,21 @@ export interface Backup {
   v: 1
   exportedAt: number
   origin: string
+  /** The Starknet account whose plans this browser was showing (public). Lets another device open the same plans. */
+  owner?: string
   settings: Settings
   btcDestination: BtcDestinationRecord[]
   sweeps: SweepRecord[]
 }
 
-export async function exportBackup(origin: string): Promise<Backup> {
+export async function exportBackup(origin: string, owner?: string): Promise<Backup> {
   const db = await getDb()
   const b: Backup = {
     app: 'starknet-bitcoin-dca',
     v: 1,
     exportedAt: Date.now(),
     origin,
+    owner: owner && isStarknetAddress(owner) ? fullHex(owner) : undefined,
     settings: loadSettings(),
     btcDestination: await db.getAll('btcDestination'),
     sweeps: await db.getAll('sweeps'),
@@ -268,6 +272,7 @@ export function parseBackup(text: string): Backup {
     v: 1,
     exportedAt: typeof o.exportedAt === 'number' ? o.exportedAt : 0,
     origin: typeof o.origin === 'string' ? o.origin.slice(0, 200) : '',
+    owner: typeof o.owner === 'string' && isStarknetAddress(o.owner) ? fullHex(o.owner) : undefined,
     settings: sanitizeSettings(o.settings),
     btcDestination,
     sweeps,

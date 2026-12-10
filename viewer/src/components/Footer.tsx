@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { useApp } from '../app/AppContext'
 import { BTC_BRIDGE, BUILD, CHAIN_NAME, contractUrl, IS_MAINNET, PACKAGE_REGISTRY, REGISTRY, RPC_URLS, rpcOperator, SWEEP } from '../lib/config'
 import { exportBackup, importBackup, loadGardenAppId, loadLastExport, loadSettings, parseBackup, saveGardenAppId, type Backup } from '../lib/storage'
@@ -98,7 +99,8 @@ function DeviceKey() {
 }
 
 function BackupDialog({ onClose }: { onClose: () => void }) {
-  const { updateSettings } = useApp()
+  const { updateSettings, owner, address } = useApp()
+  const navigate = useNavigate()
   const [last, setLast] = useState(loadLastExport())
   const [pending, setPending] = useState<Backup>()
   const [msg, setMsg] = useState<string>()
@@ -106,7 +108,7 @@ function BackupDialog({ onClose }: { onClose: () => void }) {
   const file = useRef<HTMLInputElement>(null)
 
   async function doExport() {
-    const b = await exportBackup(location.origin)
+    const b = await exportBackup(location.origin, owner)
     const url = URL.createObjectURL(new Blob([JSON.stringify(b, null, 2)], { type: 'application/json' }))
     const a = document.createElement('a')
     a.href = url
@@ -128,12 +130,18 @@ function BackupDialog({ onClose }: { onClose: () => void }) {
     if (!pending) return
     const r = await importBackup(pending, mode)
     updateSettings(loadSettings())
-    setMsg(`Imported (${mode}): ${r.newSweeps} transfer record(s) new to this browser, ${r.destinations} Bitcoin destination(s), settings and workers. Imported Bitcoin destinations must be re-confirmed against your wallet before use.`)
+    const from = pending.owner
+    // No wallet connected here: show the backup's plans right away (read-only, it needs no key).
+    const opened = !!from && !address
+    setMsg(`Imported (${mode}): ${r.newSweeps} transfer record(s) new to this browser, ${r.destinations} Bitcoin destination(s), settings and workers.${opened ? ` Showing the plans of ${shortHex(from)}, read-only.` : ''} Imported Bitcoin destinations must be re-confirmed against your wallet before use.`)
+    setOtherOwner(from && address && fullHex(address) !== from ? from : undefined)
     setPending(undefined)
+    if (opened) navigate(`/watch/${from}`)
   }
+  const [otherOwner, setOtherOwner] = useState<string>()
   return (
     <Modal title="Backup of this browser's bookkeeping" subtitle="Browser storage belongs to this address (origin) only. Moving to another host (for example from GitHub Pages to your own copy) needs Export here and Import there." onClose={onClose}>
-      <p className="small">Contains: relays, custom workers, your Bitcoin wallet's public key or address, and transfer records. Contains no keys and no secrets. Plans and history are not in it: they live on the chain.</p>
+      <p className="small">Contains: your Starknet address, relays, custom workers, your Bitcoin wallet's public key or address, and transfer records. Contains no keys and no secrets. Plans and history are not in it: they live on the chain, and importing the file on another device opens them from there.</p>
       <div className="row">
         <button type="button" className="btn" onClick={() => void doExport()}>Export JSON</button>
         <button type="button" className="btn" onClick={() => file.current?.click()}>Import JSON</button>
@@ -143,7 +151,7 @@ function BackupDialog({ onClose }: { onClose: () => void }) {
       {err && <p className="error-text">{err}</p>}
       {pending && (
         <div className="notice-queued">
-          Backup from {pending.exportedAt ? formatDateTime(Math.floor(pending.exportedAt / 1000)) : 'an unknown date'}{pending.origin ? `, made at ${pending.origin}` : ''}: {pending.settings.customWorkers.length} custom worker(s), {pending.sweeps.length} transfer record(s), {pending.btcDestination.length} destination(s). Merge (keeps both) or replace?
+          Backup from {pending.exportedAt ? formatDateTime(Math.floor(pending.exportedAt / 1000)) : 'an unknown date'}{pending.origin ? `, made at ${pending.origin}` : ''}: {pending.settings.customWorkers.length} custom worker(s), {pending.sweeps.length} transfer record(s), {pending.btcDestination.length} destination(s){pending.owner ? `, plans of ${shortHex(pending.owner)}` : ''}. Merge (keeps both) or replace?
           <div className="row" style={{ marginTop: 8 }}>
             <button type="button" className="btn btn-small" onClick={() => void apply('merge')}>Merge</button>
             <button type="button" className="btn btn-small" onClick={() => void apply('replace')}>Replace</button>
@@ -151,6 +159,12 @@ function BackupDialog({ onClose }: { onClose: () => void }) {
         </div>
       )}
       {msg && <div className="notice-info">{msg}</div>}
+      {otherOwner && (
+        <div className="notice-info">
+          The backup belongs to {shortHex(otherOwner)}, not the wallet connected here.{' '}
+          <button type="button" className="btn-link" onClick={() => navigate(`/watch/${otherOwner}`)}>Show its plans (read-only)</button>
+        </div>
+      )}
       <div className="dialog-actions"><button type="button" className="btn" onClick={onClose}>Close</button></div>
     </Modal>
   )
