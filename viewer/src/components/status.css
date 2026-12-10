@@ -1,0 +1,68 @@
+/* Title bar, testnet strip, status trigger and the Status pane (TopBar.tsx, WorkerPanel.tsx).
+   Uses the design-system variables; the fallbacks cover variables index.css may not define yet. */
+
+/* ---- title bar ---- */
+.st-bar {
+  position: sticky; top: 0; z-index: 20; display: flex; align-items: center; gap: 8px;
+  min-height: 52px; padding: 8px 14px; background: var(--bg); color: var(--text);
+  border-bottom: 1px solid var(--border); font-family: var(--sans, inherit);
+}
+.st-logo { width: 22px; height: 22px; border-radius: 6px; background: var(--btc, #e07b00); flex: none; }
+.st-title { font-size: 17px; font-weight: 700; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.st-spacer { flex: 1; }
+
+/* ---- testnet strip ---- */
+.st-net { background: var(--warn-bg); color: var(--warn-text); padding: 4px 14px; font-size: 12px; line-height: 1.5; }
+.st-net strong { font-weight: 600; letter-spacing: 0.1em; }
+
+/* ---- status trigger ---- */
+.st-trigger {
+  display: inline-flex; align-items: center; gap: 6px; flex: none; min-height: 36px; padding: 4px 10px 4px 12px;
+  border: 1px solid var(--border); border-radius: 999px; background: var(--surface, #fffdf9); color: var(--text);
+  font-family: var(--sans, inherit); font-size: 14px; line-height: 1; white-space: nowrap; cursor: pointer;
+}
+.st-trigger:hover { border-color: var(--border-input); }
+.st-trigger:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+.st-trigger-warn { background: var(--warn-bg); border-color: var(--warn-text); color: var(--warn-text); }
+.st-trigger-danger { border-color: var(--red-text); color: var(--red-text); }
+.st-robot { font-size: 16px; line-height: 1; }
+.st-trigger-label { color: var(--muted); display: none; }
+.st-trigger-warn .st-trigger-label, .st-trigger-danger .st-trigger-label { color: inherit; }
+.st-trigger-value { font-weight: 600; font-variant-numeric: tabular-nums; }
+.st-caret { width: 6px; height: 6px; margin: -3px 2px 0 2px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(45deg); opacity: 0.55; flex: none; }
+@media (min-width: 700px) { .st-trigger-label { display: inline; } }
+
+/* ---- pane: next buy ---- */
+.st-label { font-size: 12px; font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); }
+.st-hero { margin-top: 12px; font-family: var(--sans, inherit); }
+.st-big { margin-top: 2px; font-size: 44px; font-weight: 700; line-height: 1.1; color: var(--text); font-variant-numeric: tabular-nums; letter-spacing: -0.01em; overflow-wrap: anywhere; }
+.st-big-words { font-size: 28px; line-height: 1.2; }
+.st-sub { margin-top: 4px; font-size: 14px; color: var(--muted); }
+.st-verdict { display: flex; align-items: flex-start; gap: 10px; margin: 14px 0 0; padding: 10px 12px; border: 1px solid var(--border-soft); border-radius: 10px; background: var(--bg); font-size: 14px; color: var(--text); }
+.st-verdict-ok { background: var(--green-bg); border-color: var(--green-bg); }
+.st-verdict-warn { background: var(--warn-bg); border-color: var(--warn-bg); color: var(--warn-text); }
+.st-verdict-danger { border-color: var(--red-text); color: var(--red-text); }
+.st-verdict .st-robot { font-size: 18px; line-height: 1.15; flex: none; }
+
+/* ---- pane: who runs the buys ---- */
+.st-section { margin-top: 20px; font-family: var(--sans, inherit); }
+.st-lead { margin: 6px 0 0; font-size: 14px; color: var(--muted); }
+.st-worker { padding: 10px 0; border-bottom: 1px solid var(--border-soft); }
+.st-worker-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.st-worker-name { font-weight: 600; overflow-wrap: anywhere; min-width: 0; }
+.st-worker-line { margin-top: 2px; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
+.st-details > summary { display: inline-flex; min-height: 32px; font-size: 13px; font-weight: 600; color: var(--blue); }
+.st-details-body { display: grid; gap: 6px; padding: 2px 0 4px; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
+.st-kv { display: grid; grid-template-columns: 84px minmax(0, 1fr); gap: 8px; }
+.st-kv > span:first-child { color: var(--muted); }
+.st-kv > span:last-child { color: var(--text); }
+.st-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; margin-top: 8px; }
+.st-link { border: 0; background: none; padding: 0; min-height: 36px; font: inherit; font-size: 14px; font-weight: 600; color: var(--blue); cursor: pointer; }
+.st-link:hover { text-decoration: underline; }
+.st-link:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; border-radius: 4px; }
+.st-help { margin-top: 4px; padding: 10px 12px; border: 1px solid var(--border-soft); border-radius: 10px; background: var(--bg); font-size: 13px; color: var(--muted); }
+.st-help p { margin: 0; }
+.st-help p + p { margin-top: 8px; }
+
+/* ---- add-worker dialog ---- */
+.st-mt { margin-top: 10px; }

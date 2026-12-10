@@ -1,34 +1,46 @@
-/* House style from refill-portal (tokens and class vocabulary, DCA-UX §0), system font stack,
-   no remote fonts or images (CSP). Mobile first at 360 px; two columns from 900 px. */
+/* Design v3 (Claude Design, Dec 2026): warm paper background, ink text, hierarchy from size, weight and
+   muted colour. Fonts are self-hosted (OFL, latin subset), never remote (CSP). Mobile first at 360 px. */
+
+@font-face {
+  font-family: 'Hanken Grotesk'; font-style: normal; font-weight: 400 700; font-display: swap;
+  src: url('./assets/fonts/hanken-grotesk-latin.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'JetBrains Mono'; font-style: normal; font-weight: 400 500; font-display: swap;
+  src: url('./assets/fonts/jetbrains-mono-latin.woff2') format('woff2');
+}
 
 :root {
-  --navy: #272b58;
-  --blue: #5576ff;
-  --blue-hover: #3d5ce0;
-  --blue-chip-bg: #edf1ff;
-  --blue-chip-text: #3450d6;
-  --warn-bg: #fdf7df;
-  --warn-text: #6e5510;
-  --warn-border: #f0dc9a;
-  --green: #2e9e5b;
-  --green-text: #1e7a44;
-  --green-bg: #e7f5ec;
-  --red: #c4453a;
-  --red-text: #a93226;
-  --red-bg: #fcebe9;
-  --red-border: #e8b4ae;
-  --text: #1d2033;
-  --text-soft: #4a4f6a;
-  --muted: #5f6480;
-  --faint: #7d8299;
-  --bg: #f2f3f8;
-  --bg-subtle: #f8f9fc;
-  --border: #dfe2ec;
-  --border-soft: #edeff5;
-  --border-input: #c9cede;
-  --mono: ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
+  --navy: #16182d;
+  --blue: #2b62d9;
+  --blue-hover: #16182d;
+  --blue-chip-bg: #e8eefb;
+  --blue-chip-text: #2b62d9;
+  --warn-bg: #fbefd2;
+  --warn-text: #7a4f00;
+  --warn-border: #f0d9a0;
+  --green: #1c7c47;
+  --green-text: #1c7c47;
+  --green-bg: #e3f1e7;
+  --red: #a8321f;
+  --red-text: #a8321f;
+  --red-bg: #fbe9e6;
+  --red-border: #e3b9b2;
+  --text: #16182d;
+  --text-soft: #3d3f52;
+  --muted: #6a6c7a;
+  --faint: #8a8c96;
+  --bg: #f5f3ee;
+  --bg-subtle: #f5f3ee;
+  --surface: #fffdf9;
+  --border: #e2dfd5;
+  --border-soft: #efece4;
+  --border-input: #cfccc0;
+  --btc: #e07b00;
+  --sans: 'Hanken Grotesk', system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif;
+  --mono: 'JetBrains Mono', ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
 
-  font: 16px/1.5 system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  font: 15px/1.45 var(--sans);
   color-scheme: light;
   color: var(--text);
   background: var(--bg);
@@ -326,3 +338,104 @@ a.btn-primary, a.btn { text-decoration: none; }
 .help-btn { width: 28px; height: 28px; border-radius: 50%; border: 1px solid var(--border-soft); background: #fff; color: var(--blue); font-weight: 700; cursor: pointer; flex: none; }
 .help-btn[aria-expanded="true"] { background: var(--blue-chip-bg); }
 .worker-help { margin-top: 8px; border-top: 1px solid var(--border-soft); padding-top: 4px; }
+
+/* ================================================================== Design v3 overrides
+   Columns are panes, not cards: the side panes sit on the paper, the plan pane is a lighter sheet between
+   two hairlines. Section labels are small caps; key numbers are big; everything secondary is muted. */
+.num, .big-value, .tile-value, .stat-value, .buy-amount, .plan-title { font-variant-numeric: tabular-nums; }
+.mono { font-size: 0.87em; }
+h1, h2, h3 { letter-spacing: -0.01em; }
+
+.dash { gap: 0; padding: 0; max-width: none; }
+.col { background: transparent; border: 0; border-radius: 0; padding: 24px 20px; }
+.col-plans { background: var(--surface); }
+@media (max-width: 1099px) {
+  .col { border-bottom: 1px solid var(--border); }
+  .tiles { padding: 12px 16px; border-bottom: 1px solid var(--border); }
+}
+@media (min-width: 1100px) {
+  .dash { grid-template-columns: 300px minmax(0, 1fr) 340px; }
+  .col { padding: 26px 24px; }
+  .col-plans { padding: 26px 32px 32px; border-left: 1px solid var(--border); border-right: 1px solid var(--border); }
+  .col-plans > * { max-width: 720px; margin-left: auto; margin-right: auto; }
+}
+.col-head { margin-bottom: 14px; min-height: 32px; }
+.col-title { font-size: 12px; font-weight: 600; letter-spacing: 0.1em; color: var(--muted); display: inline-flex; align-items: center; gap: 8px; }
+.col-usdc .col-title::before, .col-btc .col-title::before { content: ''; width: 10px; height: 10px; border-radius: 50%; flex: none; }
+.col-usdc .col-title::before { background: var(--blue); }
+.col-btc .col-title::before { background: var(--btc); }
+
+.big { margin: 0 0 14px; }
+.big-value { font-size: 40px; font-weight: 700; letter-spacing: -0.02em; line-height: 1.1; color: var(--text); }
+.big-unit { font-size: 17px; font-weight: 600; color: var(--muted); letter-spacing: 0; }
+.big-sub { font-size: 14px; margin-top: 4px; }
+.status-line { font-weight: 500; }
+.meta { font-size: 13px; }
+
+.tile { background: var(--surface); border-color: var(--border); }
+.tile-label { font-weight: 500; }
+.tile-value { color: var(--text); font-size: 17px; }
+
+/* buttons: ink primary, hairline secondary */
+.btn, .btn-primary, .btn-outline-danger, .btn-danger { border-radius: 10px; }
+.btn { background: transparent; border-color: var(--border-input); }
+.btn:hover { background: transparent; border-color: var(--text); }
+.btn-primary { background: var(--text); border-color: var(--text); }
+.btn-primary:hover { background: var(--blue); border-color: var(--blue); }
+.btn-link { color: var(--blue); text-decoration: none; }
+.btn-link:hover { color: var(--text); }
+.input, .copy-btn, .menu-btn { border-color: var(--border-input); background: #fff; }
+.input:focus { outline: 0; border-color: var(--blue); box-shadow: 0 0 0 1px var(--blue); }
+.segmented { border: 0; background: #f0ede5; padding: 4px; border-radius: 12px; gap: 4px; }
+.segmented button { background: transparent; border-radius: 9px; min-height: 40px; }
+.segmented button[aria-pressed='true'] { background: var(--text); color: #fff; }
+
+/* plans: the plan is the headline of the middle pane */
+.plans { gap: 22px; }
+.plan-card { border: 0; border-radius: 0; padding: 0 0 22px; background: transparent; border-bottom: 1px solid var(--border); }
+.plan-card:last-child { border-bottom: 0; padding-bottom: 0; }
+.plan-title { font-size: 26px; font-weight: 700; letter-spacing: -0.02em; line-height: 1.15; color: var(--text); }
+.plan-card .small { font-size: 14px; }
+.summary-line { color: var(--muted); }
+.box { border: 0; border-top: 1px solid var(--border); border-radius: 0; padding: 18px 0 0; margin-top: 22px; }
+.box-head strong { font-size: 18px; font-weight: 600; }
+.last-buy { background: var(--bg); border-radius: 12px; padding: 14px 16px; margin-top: 4px; }
+.buy-card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; }
+.buy-amount { font-size: 16px; color: var(--text); }
+.past > summary { font-size: 15px; color: var(--text); }
+
+/* progress: one bar per buy */
+.progress { gap: 4px; margin: 14px 0 8px; }
+.pi { flex: 1 1 14px; min-width: 10px; max-width: 44px; height: 14px; border-radius: 4px; font-size: 0; }
+.pi-done { background: var(--green); border: 1.5px solid var(--green); }
+.pi-funded { background: transparent; border: 1.5px solid var(--blue); }
+.pi-approved { background: transparent; border: 1.5px dashed #b9b6aa; }
+.pi-more { flex: none; max-width: none; width: auto; height: 14px; padding: 0 2px; font-size: 11px; line-height: 14px; border: 0; color: var(--muted); }
+.progress-legend .pi { flex: none; width: 10px; height: 10px; min-width: 0; border-radius: 3px; }
+
+/* lists, facts, parts */
+.parts { background: var(--surface); border-color: var(--border); border-radius: 12px; }
+.part { padding: 14px 16px; }
+.part + .part { border-top-color: var(--border); }
+.part dt { color: var(--text); font-size: 15px; }
+.part dd { font-weight: 600; font-variant-numeric: tabular-nums; }
+.fact-row dt { color: var(--muted); font-weight: 400; }
+.fact-row dd { font-weight: 600; }
+.subcard, .next-info { background: var(--bg); border-color: var(--border-soft); }
+.notice-warn, .notice-danger, .notice-queued, .notice-info { border-radius: 10px; }
+.notice-warn { border-color: transparent; }
+.notice-info { background: var(--bg); color: var(--text-soft); border-color: transparent; }
+.pill-neutral { background: #ecebe5; }
+
+/* dialogs */
+.overlay { background: rgba(22, 24, 45, 0.5); }
+.dialog { background: var(--surface); }
+.dialog h2 { font-size: 22px; font-weight: 700; color: var(--text); }
+.dialog-actions { background: var(--surface); }
+.menu-list { background: var(--surface); border-color: var(--border); }
+.menu-item:hover:not(:disabled) { background: var(--bg); }
+
+.footbar { background: var(--bg); border-top-color: var(--border); padding: 10px 24px; }
+.footbar .btn-link { color: var(--muted); font-weight: 400; }
+.footbar .btn-link:hover { color: var(--text); }
+@media (max-width: 599px) { .progress { gap: 3px; } .progress .pi:not(.pi-more) { flex-basis: 8px; min-width: 8px; height: 12px; } }

@@ -293,11 +293,11 @@ const PI = { done: '✓', funded: '', approved: '' } as const
 
 /**
  * One icon per buy: bought (✓), to go, or to go but not covered by your USDC (hatched). Shape and
- * fill differ, not just colour, and the text line below says the same. Long plans show the last 8 bought and up to 16 ahead.
+ * fill differ, not just colour, and the text line below says the same. Long plans show the last 24 bought and up to 48 bars in all.
  */
 export function PlanProgress({ done, funded, approved, unknownFunding }: { done: number; funded: number; approved: number; unknownFunding?: boolean }) {
-  const doneShown = Math.min(done, 8)
-  const ahead = Math.max(0, Math.min(funded + approved, 24 - doneShown))
+  const doneShown = Math.min(done, 24)
+  const ahead = Math.max(0, Math.min(funded + approved, 48 - doneShown))
   const icons: ('done' | 'funded' | 'approved')[] = [
     ...Array<'done'>(doneShown).fill('done'),
     ...Array.from({ length: ahead }, (_, i) => (i < funded ? 'funded' : 'approved') as 'funded' | 'approved'),

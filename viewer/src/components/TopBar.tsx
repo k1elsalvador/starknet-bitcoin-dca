@@ -1,92 +1,177 @@
 import { useApp, walletChainName } from '../app/AppContext'
 import { CHAIN_NAME, IS_MAINNET, PACKAGE_REGISTRY, REGISTRY } from '../lib/config'
 import { isLive, planStatus, slotAt, type PlanView } from '../lib/model'
-import { formatAgo, formatCountdown, formatDateTime, usdc } from '../lib/units'
+import { formatCountdown, formatDateTime, usdc } from '../lib/units'
 import { AddressBlock, Modal, useNow } from './kit'
+import { workerHealth, type WorkerLine } from './WorkerPanel'
+import './status.css'
 
-/** One line for the worker pill (DCA-UX §1.1, §7.2). Never "offline". */
-export function workerSummary(workers: ReturnType<typeof useApp>['workers'], nowMs = Date.now()): { text: string; dot: string } {
-  if (workers.length === 0) return { text: 'No worker', dot: 'dot-idle' }
-  const w = workers[0]
-  if (w.status) {
-    const age = nowMs / 1000 - w.status.createdAt
-    if (w.status.status.paused) return { text: `Worker: paused · ${formatAgo(age)}`, dot: 'dot-gold' }
-    return age <= 180 ? { text: `Worker: status ${formatAgo(age)}`, dot: 'dot-green' } : { text: `Worker: last status ${formatAgo(age)}`, dot: 'dot-gold' }
-  }
-  if (w.ask.kind === 'answered') return { text: `Worker: answered ${formatAgo((nowMs - w.ask.at) / 1000)}`, dot: 'dot-green' }
-  if (w.ask.kind === 'asking') return { text: 'Worker: asking…', dot: 'dot-gold dot-pulse' }
-  if (w.ask.kind === 'no_answer') return { text: 'Worker: no answer yet', dot: 'dot-idle' }
-  if (w.ask.kind === 'error') return { text: 'Worker: error', dot: 'dot-red' }
-  return { text: 'Worker: no status seen', dot: 'dot-idle' }
+/**
+ * What happens next, for the user (UX v2 §3.1). `next` = a buy is coming up; `now` = due and waiting for a
+ * worker; `late` = due for over an hour; `unfunded` = due but the wallet cannot pay for it.
+ */
+export type OutcomeKind = 'next' | 'now' | 'late' | 'unfunded' | 'no-plan' | 'paused' | 'no-buy'
+export interface Outcome {
+  kind: OutcomeKind
+  /** A full phrase, for screen readers and the tooltip. */
+  text: string
+  /** The few characters the title-bar trigger shows. */
+  short: string
+  plan?: PlanView
+  /** When the buy is (or was) due, unix seconds. */
+  at?: number
+  /** The wallet's USDC balance or allowance is below this buy. */
+  underfunded: boolean
 }
 
-/** The top-bar pill states the outcome for the user, not the worker (UX v2 §3.1). */
-export interface Outcome { text: string; short: string; dot: string; plan?: PlanView; at?: number }
+const p2 = (n: number): string => String(n).padStart(2, '0')
+
+/** A countdown short enough for the title bar: "04:59" under an hour, then "2h 05m", then "3d 04h". */
+export function compactCountdown(seconds: number): string {
+  const s = Math.max(0, Math.floor(seconds))
+  if (s < 3600) return `${p2(Math.floor(s / 60))}:${p2(s % 60)}`
+  if (s < 86400) return `${Math.floor(s / 3600)}h ${p2(Math.floor((s % 3600) / 60))}m`
+  return `${Math.floor(s / 86400)}d ${p2(Math.floor((s % 86400) / 3600))}h`
+}
 
 export function outcome(views: PlanView[], now: number, funded: bigint | undefined): Outcome {
   const live = views.filter(isLive)
-  if (live.length === 0) return { text: 'No active plan', short: 'No plan', dot: 'dot-idle' }
+  if (live.length === 0) return { kind: 'no-plan', text: 'No active plan', short: 'No plan', underfunded: false }
   const running = live.filter((v) => !v.plan.paused)
-  if (running.length === 0) return { text: 'Plans paused', short: 'Paused', dot: 'dot-idle' }
+  if (running.length === 0) return { kind: 'paused', text: 'Plans paused', short: 'Paused', underfunded: false }
+  const short = (v: PlanView) => funded !== undefined && funded < v.plan.amountIn
   const st = running.map((v) => ({ v, s: planStatus(v, now, funded) }))
   const due = st.filter((x) => x.s.due)
   if (due.length) {
-    const first = due.reduce((a, x) => (slotAt(x.v.plan, now).slot < slotAt(a.v.plan, now).slot ? x : a))
+    // A due buy the wallet can pay for comes first: that is the one a worker can run.
+    const payable = due.filter((x) => !short(x.v))
+    const pool = payable.length ? payable : due
+    const first = pool.reduce((a, x) => (slotAt(x.v.plan, now).slot < slotAt(a.v.plan, now).slot ? x : a))
     const since = slotAt(first.v.plan, now).slot
+    if (!payable.length) return { kind: 'unfunded', text: 'Buy due, waiting for USDC', short: 'Low USDC', plan: first.v, at: since, underfunded: true }
     return now - since > 3600
-      ? { text: 'Buy due, not run yet', short: '⏳ late', dot: 'dot-red', plan: first.v, at: since }
-      : { text: 'Buying now', short: '⏳ now', dot: 'dot-gold dot-pulse', plan: first.v, at: since }
+      ? { kind: 'late', text: 'Buy due, not run yet', short: 'Late', plan: first.v, at: since, underfunded: false }
+      : { kind: 'now', text: 'Buying now', short: 'Buying…', plan: first.v, at: since, underfunded: false }
   }
   const nextOf = st.filter((x) => x.s.nextBuy !== null).sort((a, c) => (a.s.nextBuy ?? 0) - (c.s.nextBuy ?? 0))[0]
-  if (!nextOf || nextOf.s.nextBuy === null) return { text: 'No buy scheduled', short: 'No buy', dot: 'dot-idle' }
+  if (!nextOf || nextOf.s.nextBuy === null) return { kind: 'no-buy', text: 'No buy scheduled', short: 'No buy', underfunded: false }
   const next = nextOf.s.nextBuy
-  const left = formatCountdown(next - now)
-  return { text: `Next buy ${left}`, short: `⏳ ${left.replace(/^in /, '')}`, dot: st.some((x) => x.s.tone === 'warn') ? 'dot-gold' : 'dot-green', plan: nextOf.v, at: next }
+  return { kind: 'next', text: `Next buy ${formatCountdown(next - now)}`, short: compactCountdown(next - now), plan: nextOf.v, at: next, underfunded: short(nextOf.v) }
 }
 
-/** The row at the top of the status pane: what happens next, in words. */
-export function NextBuyInfo() {
-  const { ownerState, balances } = useApp()
-  const now = useNow(15_000)
+type Tone = 'ok' | 'busy' | 'warn' | 'danger' | 'idle'
+const DOT: Record<Tone, string> = { ok: 'dot-green', busy: 'dot-blue dot-pulse', warn: 'dot-gold', danger: 'dot-red', idle: 'dot-idle' }
+
+/** One colour for "will my buy happen?": the plan's own state first, then the followed worker's. */
+function toneOf(o: Outcome | undefined, worker: WorkerLine | undefined): Tone {
+  if (!o || o.kind === 'no-plan' || o.kind === 'paused' || o.kind === 'no-buy') return 'idle'
+  if (o.kind === 'late') return 'danger'
+  if (o.underfunded) return 'warn'
+  // A followed worker in trouble is a warning, never an alarm: any other worker can still run the buy.
+  if (worker && (worker.tone === 'warn' || worker.tone === 'danger')) return 'warn'
+  return o.kind === 'now' ? 'busy' : 'ok'
+}
+
+/** Ticks every second, so the countdown is live. */
+function useStatus() {
+  const { owner, ownerState, ownerError, balances, workers } = useApp()
+  const now = useNow(1000)
   const funded = balances ? (balances.usdc < balances.allowance ? balances.usdc : balances.allowance) : undefined
   const o = ownerState ? outcome(ownerState.views, now, funded) : undefined
-  if (!o) return null
+  const worker = workerHealth(workers, now * 1000)
+  return { owner, ownerError, o, worker, now, tone: toneOf(o, worker) }
+}
+
+/** "today 14:00", "tomorrow 09:30", otherwise the full local date and time. */
+function friendlyTime(unix: number, now: number): string {
+  const day = (u: number) => { const d = new Date(u * 1000); return Math.round(new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime() / 86_400_000) }
+  const diff = day(unix) - day(now)
+  const hm = formatDateTime(unix).slice(11)
+  return diff === 0 ? `today ${hm}` : diff === 1 ? `tomorrow ${hm}` : diff === -1 ? `yesterday ${hm}` : formatDateTime(unix)
+}
+
+const NO_WORKER = 'Any worker can run it.'
+
+/** The top of the Status pane: when the next buy is, then whether someone will run it. */
+export function NextBuyInfo() {
+  const { owner, ownerError, o, worker, now, tone } = useStatus()
+  let label = 'Next buy'
+  let big: string
+  let words = true
+  let sub: string | undefined
+  let verdict: string | undefined
+  if (!o) {
+    big = !owner ? 'Not connected' : ownerError ? 'Plans not loaded' : 'Reading your plans…'
+    sub = !owner ? 'Connect a wallet to see your next buy.' : ownerError ? 'Could not read your plans from the chain. It is tried again by itself.' : undefined
+  } else if (!o.plan || o.at === undefined) {
+    big = o.kind === 'no-plan' ? 'No plan yet' : o.kind === 'paused' ? 'Paused' : 'Nothing scheduled'
+    sub = o.kind === 'no-plan' ? 'Create a plan and its countdown shows here.' : o.kind === 'paused' ? 'Resume a plan to continue buying.' : undefined
+  } else {
+    const amount = `${usdc(o.plan.plan.amountIn)} of bitcoin`
+    const lowUsdc = 'Your USDC balance or allowance is below this buy.'
+    const workerSay = worker ? worker.say : NO_WORKER
+    if (o.kind === 'next') {
+      label = 'Next buy in'
+      big = compactCountdown(o.at - now)
+      words = false
+      sub = `${amount} · ${friendlyTime(o.at, now)}`
+      verdict = o.underfunded ? `${lowUsdc} Add USDC before then, or the buy is skipped.` : workerSay
+    } else if (o.kind === 'unfunded') {
+      big = 'Waiting for USDC'
+      sub = `${amount} · due since ${friendlyTime(o.at, now)}`
+      verdict = `${lowUsdc} No worker can run it until you add USDC.`
+    } else if (o.kind === 'late') {
+      big = 'Late'
+      sub = `${amount} · due since ${friendlyTime(o.at, now)}`
+      verdict = `No worker has run this buy yet. ${workerSay}`
+    } else {
+      big = 'Buying now'
+      sub = `${amount} · due since ${friendlyTime(o.at, now)}`
+      verdict = workerSay
+    }
+  }
+  const vTone = tone === 'busy' || tone === 'idle' ? (worker?.tone === 'ok' ? 'ok' : 'neutral') : tone === 'ok' && worker?.tone !== 'ok' ? 'neutral' : tone
   return (
-    <div className="next-info">
-      <div className="next-info-main"><span className={`dot ${o.dot}`} aria-hidden="true" />{o.text}</div>
-      {o.plan && o.at !== undefined && (
-        <div className="small muted">
-          {usdc(o.plan.plan.amountIn)} of bitcoin · {formatDateTime(o.at)}
-        </div>
+    <section className="st-hero" aria-label="Next buy">
+      <div className="st-label">{label}</div>
+      <div className={words ? 'st-big st-big-words' : 'st-big'}>{big}</div>
+      {sub && <div className="st-sub">{sub}</div>}
+      {verdict && (
+        <p className={`st-verdict st-verdict-${vTone}`}>
+          <span className="st-robot" aria-hidden="true">🤖</span>
+          <span>{verdict}</span>
+        </p>
       )}
-    </div>
+    </section>
   )
 }
 
+/** The title bar. The trigger on the right is the robot that runs the buys, with the live countdown to the next one. */
 export function TopBar({ onWorker }: { onWorker: () => void }) {
-  const { ownerState, balances } = useApp()
-  const now = useNow(15_000)
-  const funded = balances ? (balances.usdc < balances.allowance ? balances.usdc : balances.allowance) : undefined
-  const o = ownerState ? outcome(ownerState.views, now, funded) : undefined
+  const { o, worker, tone } = useStatus()
+  const value = o ? o.short : 'Status'
+  const spoken = o ? `${o.text}${o.underfunded && o.kind === 'next' ? ', not enough USDC' : ''}${worker ? `. Worker: ${worker.word}` : ''}` : 'Status'
+  const cls = tone === 'warn' ? ' st-trigger-warn' : tone === 'danger' ? ' st-trigger-danger' : ''
   return (
-    <header className="topbar">
-      <span className="topbar-title">Bitcoin DCA on Starknet</span>
-      <div className="topbar-spacer" />
-      {o && (
-        <button type="button" className="topbar-pill" onClick={onWorker} aria-live="polite" title={o.text} aria-label={o.text}>
-          <span className={`dot ${o.dot}`} aria-hidden="true" />
-          {o.short}
-        </button>
-      )}
+    <header className="st-bar">
+      <span className="st-logo" aria-hidden="true" />
+      <span className="st-title">Bitcoin DCA on Starknet</span>
+      <div className="st-spacer" />
+      <button type="button" className={`st-trigger${cls}`} onClick={onWorker} aria-haspopup="dialog" title={`${spoken}. Open status.`} aria-label={`${spoken}. Open status.`}>
+        <span className={`dot ${DOT[tone]}`} aria-hidden="true" />
+        <span className="st-robot" aria-hidden="true">🤖</span>
+        {o?.kind === 'next' && <span className="st-trigger-label">Next buy</span>}
+        <span className="st-trigger-value">{value}</span>
+        <span className="st-caret" aria-hidden="true" />
+      </button>
     </header>
   )
 }
-
 export function Banners() {
   const { walletChain, wrongChain, switchChain, storageOk, infoError, tokenNote } = useApp()
   return (
     <div className="banners">
-      {!IS_MAINNET && <div className="banner-net"><strong>TESTNET</strong> · {CHAIN_NAME}</div>}
+      {!IS_MAINNET && <div className="st-net"><strong>TESTNET</strong> · {CHAIN_NAME}</div>}
       {!REGISTRY && <div className="notice-danger">This build has no DCA registry for {CHAIN_NAME} (the protocol package has not pinned one yet). Plans cannot be shown or created.</div>}
       {IS_MAINNET && REGISTRY && PACKAGE_REGISTRY && REGISTRY !== PACKAGE_REGISTRY && <div className="notice-danger">The registry in this build differs from the protocol package constant. Do not sign anything.</div>}
       {tokenNote === 'mismatch' && <div className="notice-danger">The registry's tokens are not the pinned USDC and strkBTC. This page refuses to sign.</div>}
