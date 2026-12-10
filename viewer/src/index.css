@@ -316,3 +316,10 @@ a.btn-primary, a.btn { text-decoration: none; }
 .wizard-sentence { font-size: 18px; margin: 0 0 6px; color: var(--navy); }
 .wizard-options { margin-top: 14px; border-top: 1px solid var(--border-soft); padding-top: 8px; }
 .wizard-options > summary { cursor: pointer; color: var(--blue); font-weight: 600; min-height: 32px; display: flex; align-items: center; }
+.next-info { padding: 10px 12px; border: 1px solid var(--border-soft); border-radius: 10px; background: var(--bg-subtle); }
+.next-info-main { font-weight: 700; color: var(--navy); font-size: 16px; }
+.worker-details { margin-top: 6px; }
+.worker-details > summary { cursor: pointer; color: var(--blue); font-size: 14px; min-height: 28px; display: inline-flex; align-items: center; }
+.topbar-title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.topbar-pill { white-space: nowrap; flex: none; }
+.next-info-main .dot { margin-right: 8px; }

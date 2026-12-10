@@ -1,8 +1,7 @@
 import { useApp, walletChainName } from '../app/AppContext'
 import { CHAIN_NAME, IS_MAINNET, PACKAGE_REGISTRY, REGISTRY } from '../lib/config'
 import { isLive, planStatus, slotAt, type PlanView } from '../lib/model'
-import { isBraavosApp, isPhone } from '../lib/wallet'
-import { formatAgo, formatCountdown, shortHex } from '../lib/units'
+import { formatAgo, formatCountdown, formatDateTime, usdc } from '../lib/units'
 import { AddressBlock, Modal, useNow } from './kit'
 
 /** One line for the worker pill (DCA-UX §1.1, §7.2). Never "offline". */
@@ -22,50 +21,63 @@ export function workerSummary(workers: ReturnType<typeof useApp>['workers'], now
 }
 
 /** The top-bar pill states the outcome for the user, not the worker (UX v2 §3.1). */
-export function outcome(views: PlanView[], now: number, funded: bigint | undefined): { text: string; dot: string } {
+export interface Outcome { text: string; short: string; dot: string; plan?: PlanView; at?: number }
+
+export function outcome(views: PlanView[], now: number, funded: bigint | undefined): Outcome {
   const live = views.filter(isLive)
-  if (live.length === 0) return { text: 'No active plan', dot: 'dot-idle' }
+  if (live.length === 0) return { text: 'No active plan', short: 'No plan', dot: 'dot-idle' }
   const running = live.filter((v) => !v.plan.paused)
-  if (running.length === 0) return { text: 'Plans paused', dot: 'dot-idle' }
+  if (running.length === 0) return { text: 'Plans paused', short: 'Paused', dot: 'dot-idle' }
   const st = running.map((v) => ({ v, s: planStatus(v, now, funded) }))
   const due = st.filter((x) => x.s.due)
   if (due.length) {
-    const since = Math.min(...due.map((x) => slotAt(x.v.plan, now).slot))
-    return now - since > 3600 ? { text: 'Buy due, not run yet', dot: 'dot-red' } : { text: 'Buy due now', dot: 'dot-gold dot-pulse' }
+    const first = due.reduce((a, x) => (slotAt(x.v.plan, now).slot < slotAt(a.v.plan, now).slot ? x : a))
+    const since = slotAt(first.v.plan, now).slot
+    return now - since > 3600
+      ? { text: 'Buy due, not run yet', short: '⏳ late', dot: 'dot-red', plan: first.v, at: since }
+      : { text: 'Buying now', short: '⏳ now', dot: 'dot-gold dot-pulse', plan: first.v, at: since }
   }
-  const next = Math.min(...st.map((x) => x.s.nextBuy ?? Infinity))
-  if (!Number.isFinite(next)) return { text: 'No buy scheduled', dot: 'dot-idle' }
-  return { text: `Next buy ${formatCountdown(next - now)}`, dot: st.some((x) => x.s.tone === 'warn') ? 'dot-gold' : 'dot-green' }
+  const nextOf = st.filter((x) => x.s.nextBuy !== null).sort((a, c) => (a.s.nextBuy ?? 0) - (c.s.nextBuy ?? 0))[0]
+  if (!nextOf || nextOf.s.nextBuy === null) return { text: 'No buy scheduled', short: 'No buy', dot: 'dot-idle' }
+  const next = nextOf.s.nextBuy
+  const left = formatCountdown(next - now)
+  return { text: `Next buy ${left}`, short: `⏳ ${left.replace(/^in /, '')}`, dot: st.some((x) => x.s.tone === 'warn') ? 'dot-gold' : 'dot-green', plan: nextOf.v, at: next }
 }
 
-export function TopBar({ onWorker, onInstall }: { onWorker: () => void; onInstall: () => void }) {
-  const { wallets, walletState, address, wrongChain, connect, owner, readOnly, ownerState, balances } = useApp()
+/** The row at the top of the status pane: what happens next, in words. */
+export function NextBuyInfo() {
+  const { ownerState, balances } = useApp()
   const now = useNow(15_000)
   const funded = balances ? (balances.usdc < balances.allowance ? balances.usdc : balances.allowance) : undefined
   const o = ownerState ? outcome(ownerState.views, now, funded) : undefined
-  const walletLabel =
-    walletState === 'connecting' ? 'Approve in wallet…'
-    : address ? (wrongChain ? 'Wrong network' : shortHex(address))
-    : readOnly && owner ? `Watching ${shortHex(owner)}`
-    : wallets.length === 0 ? (isBraavosApp() ? 'Wallet not found' : isPhone() ? 'Open in wallet app' : 'Install a wallet')
-    : 'Connect wallet'
+  if (!o) return null
+  return (
+    <div className="next-info">
+      <div className="next-info-main"><span className={`dot ${o.dot}`} aria-hidden="true" />{o.text}</div>
+      {o.plan && o.at !== undefined && (
+        <div className="small muted">
+          {usdc(o.plan.plan.amountIn)} of bitcoin · {formatDateTime(o.at)}
+        </div>
+      )}
+    </div>
+  )
+}
+
+export function TopBar({ onWorker }: { onWorker: () => void }) {
+  const { ownerState, balances } = useApp()
+  const now = useNow(15_000)
+  const funded = balances ? (balances.usdc < balances.allowance ? balances.usdc : balances.allowance) : undefined
+  const o = ownerState ? outcome(ownerState.views, now, funded) : undefined
   return (
     <header className="topbar">
-      <span className="topbar-title">Bitcoin DCA</span>
+      <span className="topbar-title">Bitcoin DCA on Starknet</span>
       <div className="topbar-spacer" />
       {o && (
-        <button type="button" className="topbar-pill" onClick={onWorker} aria-live="polite" title="Who runs the buys">
+        <button type="button" className="topbar-pill" onClick={onWorker} aria-live="polite" title={o.text} aria-label={o.text}>
           <span className={`dot ${o.dot}`} aria-hidden="true" />
-          {o.text}
+          {o.short}
         </button>
       )}
-      <button
-        type="button"
-        className={`topbar-pill${wrongChain ? ' danger' : ''}${address || owner ? ' mono' : ''}`}
-        onClick={() => (address || owner ? document.getElementById('usdc')?.scrollIntoView({ behavior: 'smooth' }) : wallets.length === 0 ? onInstall() : void connect())}
-      >
-        {walletLabel}
-      </button>
     </header>
   )
 }

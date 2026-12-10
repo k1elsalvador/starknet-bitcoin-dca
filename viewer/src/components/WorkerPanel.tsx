@@ -29,12 +29,10 @@ export function WorkerPanel() {
   const [adding, setAdding] = useState(false)
   const nowMs = Date.now()
   return (
-    <div className="subcard" style={{ marginTop: 16 }} id="worker">
-      <div className="field-label" style={{ marginTop: 0 }}>Worker</div>
+    <div className="subcard" style={{ marginTop: 12 }} id="worker">
+      <div className="field-label" style={{ marginTop: 0 }}>Who runs the buys</div>
       {workers.length === 0 && (
-        <p className="small" style={{ marginTop: 0 }}>
-          No worker is set. Buys are executed by whoever the plan allows calling the registry's execute; a worker is what makes that happen on time. This build has no pinned K1 worker for {CHAIN_NAME} yet, so you can add one by npub (your own, or one you trust).
-        </p>
+        <p className="small" style={{ marginTop: 0 }}>Any worker can run your buys. This page is not following one, so it cannot show a worker's status.</p>
       )}
       {workers.map((w) => {
         const line = statusLine(w, nowMs)
@@ -46,6 +44,8 @@ export function WorkerPanel() {
               <Pill tone={line.tone} dot pulse={line.pulse}>{line.tone === 'ok' ? 'status' : line.tone === 'danger' ? 'problem' : line.tone === 'warn' ? 'attention' : 'waiting'}</Pill>
             </div>
             <div className="small">{line.text}</div>
+            <details className="worker-details">
+            <summary>Worker details…</summary>
             <div className="faint row"><span className="mono">{w.ref.npub.slice(0, 12)}…{w.ref.npub.slice(-6)}</span><CopyButton text={w.ref.npub} /> relays: {w.ref.relays.join(', ')}</div>
             {(w.status || w.info) && (
               <div className="faint">
@@ -59,13 +59,18 @@ export function WorkerPanel() {
               <button type="button" className="btn btn-small" disabled={w.ask.kind === 'asking'} onClick={() => askWorker(w.ref.npub)}>Ask the worker now</button>
               {!w.ref.pinned && <button type="button" className="btn-link" onClick={() => updateSettings({ ...settings, customWorkers: settings.customWorkers.filter((x) => x.npub !== w.ref.npub) })}>Remove</button>}
             </div>
+            </details>
           </div>
         )
       })}
-      <div className="row" style={{ marginTop: 8 }}>
-        <button type="button" className="btn btn-small" onClick={() => setAdding(true)}>Add your own worker</button>
-      </div>
+      <details className="worker-details">
+        <summary>{workers.length ? 'More about workers…' : 'Worker details…'}</summary>
+        {workers.length === 0 && <p className="faint">A buy happens when someone calls the registry's execute for a due plan; a worker is a service that does this on time. This build has no pinned K1 worker for {CHAIN_NAME} yet. To see a worker's status here, add it by npub (your own, or one you trust).</p>}
+        <div className="row" style={{ marginTop: 8 }}>
+          <button type="button" className="btn btn-small" onClick={() => setAdding(true)}>Add your own worker</button>
+        </div>
       <p className="faint">A worker only spends its own gas. It cannot move your USDC beyond what the registry allows, change where strkBTC goes, or change the price floor. The worst a bad worker can do is buy up to your slippage cap worse than the oracle, take the max fee per buy, or do nothing.</p>
+      </details>
       {adding && <AddWorkerDialog onClose={() => setAdding(false)} />}
     </div>
   )

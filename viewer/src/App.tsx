@@ -4,12 +4,12 @@ import { useApp } from './app/AppContext'
 import { useBitcoin } from './app/useBitcoin'
 import { BitcoinSection, btcTotal } from './components/BitcoinSection'
 import { FooterBar, FooterDialogs, type FooterDlg } from './components/Footer'
-import { Modal, WalletHelpDialog } from './components/kit'
+import { Modal } from './components/kit'
 import { PlansSection } from './components/PlansSection'
-import { Banners, TopBar, WalletChooser } from './components/TopBar'
+import { Banners, NextBuyInfo, TopBar, WalletChooser } from './components/TopBar'
 import { UsdcColumn } from './components/WalletSection'
 import { WorkerPanel } from './components/WorkerPanel'
-import { authorizedTotal } from './lib/model'
+import { isLive } from './lib/model'
 import { formatSats, formatUsdc, fullHex, isStarknetAddress, sameAddress } from './lib/units'
 
 const jump = (id: string) => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
@@ -21,7 +21,7 @@ function SummaryTiles({ btcTotalSats }: { btcTotalSats?: bigint }) {
   return (
     <div className="tiles">
       <button type="button" className="tile" onClick={() => jump('usdc')}><span className="tile-label">USDC</span><span className="tile-value">{balances ? formatUsdc(balances.usdc) : '—'}</span></button>
-      <button type="button" className="tile" onClick={() => jump('plans')}><span className="tile-label">Approved</span><span className="tile-value">{ownerState ? formatUsdc(authorizedTotal(ownerState.views)) : '—'}</span></button>
+      <button type="button" className="tile" onClick={() => jump('plans')}><span className="tile-label">Buys left</span><span className="tile-value">{ownerState ? ownerState.views.filter(isLive).reduce((s, v) => s + v.plan.remaining, 0) : '—'}</span></button>
       <button type="button" className="tile" onClick={() => jump('bitcoin')}><span className="tile-label">Bitcoin</span><span className="tile-value">{btcTotalSats !== undefined ? formatSats(btcTotalSats) : '—'}</span></button>
     </div>
   )
@@ -39,14 +39,14 @@ function useWatchRoute(): string | undefined {
 }
 
 function Home() {
-  const [dlg, setDlg] = useState<FooterDlg | 'worker' | 'install'>()
+  const [dlg, setDlg] = useState<FooterDlg | 'worker'>()
   const btc = useBitcoin()
   const { balances } = useApp()
   const shadowed = useWatchRoute()
   const t = btcTotal(balances?.btc, btc)
   return (
     <div className="app">
-      <TopBar onWorker={() => setDlg('worker')} onInstall={() => setDlg('install')} />
+      <TopBar onWorker={() => setDlg('worker')} />
       <Banners />
       {shadowed && <div className="notice-info banner-strip">A wallet is connected, so this shows it instead of <span className="mono">{shadowed}</span>. Disconnect (USDC ⋯) to watch that address.</div>}
       <SummaryTiles btcTotalSats={t.total} />
@@ -56,8 +56,9 @@ function Home() {
         <section className="col col-btc" id="bitcoin" aria-labelledby="btc-h"><BitcoinSection btc={btc} onSettings={() => setDlg('settings')} /></section>
       </main>
       <FooterBar open={setDlg} />
-      {dlg === 'install' ? <WalletHelpDialog onClose={() => setDlg(undefined)} /> : dlg === 'worker' ? (
-        <Modal title="Who runs the buys" onClose={() => setDlg(undefined)}>
+      {dlg === 'worker' ? (
+        <Modal title="Status" onClose={() => setDlg(undefined)}>
+          <NextBuyInfo />
           <WorkerPanel />
           <div className="dialog-actions"><button type="button" className="btn" onClick={() => setDlg(undefined)}>Close</button></div>
         </Modal>

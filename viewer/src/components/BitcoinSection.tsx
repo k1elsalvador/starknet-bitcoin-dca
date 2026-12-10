@@ -102,12 +102,12 @@ export function BitcoinSection({ btc, onSettings }: { btc: BitcoinState; onSetti
 
       {(owner || record) && <dl className="parts">
         <div className="part">
-          <dt>In your Bitcoin wallet{dest?.record.label ? <span className="faint"> · {dest.record.label}</span> : null}</dt>
-          <dd>{walletLine}{scan && scan.unconfirmed !== 0n && <div className="faint">+{formatSats(scan.unconfirmed)} unconfirmed</div>}</dd>
+          <dt>Bought, on Starknet (strkBTC)</dt>
+          <dd>{balances ? <strong>{formatSats(balances.btc)}</strong> : owner ? '—' : <span className="muted">connect a wallet</span>}</dd>
         </div>
         <div className="part">
-          <dt>Waiting on Starknet (strkBTC)</dt>
-          <dd>{balances ? <strong>{formatSats(balances.btc)}</strong> : owner ? '—' : <span className="muted">connect a wallet</span>}</dd>
+          <dt>Swept to your Bitcoin wallet{dest?.record.label ? <span className="faint"> · {dest.record.label}</span> : null}</dt>
+          <dd>{walletLine}{scan && scan.unconfirmed !== 0n && <div className="faint">+{formatSats(scan.unconfirmed)} unconfirmed</div>}</dd>
         </div>
       </dl>}
 
