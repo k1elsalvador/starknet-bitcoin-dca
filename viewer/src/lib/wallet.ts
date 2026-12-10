@@ -64,6 +64,23 @@ export function detectWallets(): DetectedWallet[] {
 /** Inside the Braavos app's own browser (StarknetKit's test: "braavos" in the user agent). */
 export const isBraavosApp = (): boolean => typeof navigator !== 'undefined' && /braavos/i.test(navigator.userAgent)
 
+const BRAAVOS_PAGE = 'braavos.html'
+/** The Braavos variant of this page (same app; its CSP lets Braavos inject its wallet). */
+export const braavosPageUrl = (): string => new URL(BRAAVOS_PAGE, location.href).href.split('#')[0]
+
+/**
+ * The Braavos app browser goes to braavos.html; every other browser stays on (or returns to) the
+ * strict index.html. The hash route is kept. Returns true when a redirect was started.
+ */
+export function routeBraavosPage(): boolean {
+  const onBraavosPage = location.pathname.endsWith('/' + BRAAVOS_PAGE)
+  if (isBraavosApp() === onBraavosPage) return false
+  const target = new URL(onBraavosPage ? './' : BRAAVOS_PAGE, location.href)
+  target.hash = location.hash
+  location.replace(target.href)
+  return true
+}
+
 // ---- diagnostics for in-app browsers where no wallet shows up (text only, nothing sent anywhere)
 const cspLog: string[] = []
 /** Records Content-Security-Policy blocks, e.g. a wallet that injects itself with an inline script. Call once at startup. */

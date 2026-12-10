@@ -5,8 +5,8 @@ import { CHAIN_NAME, contractUrl, POLICY, REGISTRY, SWEEP } from '../lib/config'
 import { approveCall, mintCall } from '../lib/calls'
 import { authorizedTotal, eligibleNow, fundedAmount, isLive, slotAt, type PlanView } from '../lib/model'
 import { formatAgo, formatUsdc, fullHex, isStarknetAddress, parseUsdc, satsWithBtc, shortHex, usdc, usdcInput } from '../lib/units'
-import { AddressBlock, BraavosNotFound, Big, Fact, Menu, Modal, pageUrl, useNow, WalletHelpDialog } from './kit'
-import { braavosDappLink, isBraavosApp, isPhone } from '../lib/wallet'
+import { AddressBlock, BraavosNotFound, Big, Fact, Menu, Modal, useNow, WalletHelpDialog } from './kit'
+import { braavosDappLink, braavosPageUrl, isBraavosApp, isPhone } from '../lib/wallet'
 import { CallsReviewDialog, TxOutcome, txBusy, WalletCallsPreview } from './WalletCalls'
 
 /** First 8 hex of sha256(full address), for comparing with the README by eye (DCA-UX §3.4). */
@@ -75,7 +75,7 @@ export function UsdcColumn() {
             {braavosApp ? <BraavosNotFound /> : phone ? (
               <>
                 <p><strong>Open this page in your wallet app.</strong> On a phone the wallet connects only inside its own app browser, not in Safari or Chrome.</p>
-                <a className="btn-primary btn-block" href={braavosDappLink(pageUrl())}>Open in Braavos</a>
+                <a className="btn-primary btn-block" href={braavosDappLink(braavosPageUrl())}>Open in Braavos</a>
                 <button type="button" className="btn-link" onClick={() => setDlg('phone')}>Ready or another wallet app</button>
               </>
             ) : (

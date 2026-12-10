@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import qrcode from 'qrcode-generator'
-import { braavosDappLink, isBraavosApp, isPhone, walletDiagnostics } from '../lib/wallet'
+import { braavosDappLink, braavosPageUrl, isBraavosApp, isPhone, walletDiagnostics } from '../lib/wallet'
 import type { Tone } from '../lib/model'
 import { fullHex, groupAddress, shortHex } from '../lib/units'
 
@@ -213,7 +213,7 @@ export function WalletHelpDialog({ onClose }: { onClose: () => void }) {
   if (isPhone()) {
     return (
       <Modal title="Use your wallet app" subtitle="On a phone, the wallet connects only inside its own app browser. A normal browser (Safari, Chrome) cannot see it." onClose={onClose}>
-        <a className="btn-primary btn-block" href={braavosDappLink(url)}>Open in Braavos</a>
+        <a className="btn-primary btn-block" href={braavosDappLink(braavosPageUrl())}>Open in Braavos</a>
         <p className="faint">Opens this page inside the Braavos app, if it is installed.</p>
         <div className="subcard" style={{ marginTop: 12 }}>
           <div className="field-label" style={{ marginTop: 0 }}>Ready (Argent) or any other wallet app</div>

@@ -4,12 +4,13 @@ import { HashRouter } from 'react-router-dom'
 import './index.css'
 import App from './App'
 import { AppProvider } from './app/AppContext'
-import { startCspLog } from './lib/wallet'
+import { routeBraavosPage, startCspLog } from './lib/wallet'
 
 startCspLog()
+const redirecting = routeBraavosPage()
 
 // Hash router only (ARCHITECTURE.md §6.1): no server rewrites, no 404.html trick, any origin.
-createRoot(document.getElementById('root')!).render(
+if (!redirecting) createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <HashRouter>
       <AppProvider>

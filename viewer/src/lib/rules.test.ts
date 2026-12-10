@@ -72,6 +72,12 @@ describe('build', () => {
       expect(m[1]).toMatch(/src="\.\/assets\//)
     }
     expect(html).not.toMatch(/(src|href)="\/(?!\/)/) // no absolute asset paths
+    // braavos.html differs in exactly one directive: inline scripts, for the Braavos app's wallet injection.
+    const bhtml = readFileSync(join(r.dir, 'braavos.html'), 'utf8')
+    const bcsp = /<meta http-equiv="Content-Security-Policy" content="([^"]+)"/.exec(bhtml)?.[1]
+    expect(bcsp).toBe(csp!.replace("script-src 'self'", "script-src 'self' 'unsafe-inline'"))
+    expect(bcsp).not.toMatch(/unsafe-eval/)
+    for (const m of bhtml.matchAll(/<script([^>]*)>([\s\S]*?)<\/script>/g)) expect(m[2].trim(), 'inline script in braavos.html').toBe('')
     const js = readdirSync(join(r.dir, 'assets')).filter((f) => f.endsWith('.js')).map((f) => readFileSync(join(r.dir, 'assets', f), 'utf8')).join('\n')
     expect(js).not.toMatch(/\beval\(/)
     expect(js).not.toMatch(/https:\/\/(fonts\.googleapis|cdn\.|unpkg|jsdelivr)/)
