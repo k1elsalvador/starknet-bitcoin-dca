@@ -298,3 +298,4 @@ details.card > summary { list-style-position: inside; }
 .wizard .dialog-actions { bottom: -16px; padding-bottom: 12px; margin-bottom: -4px; }
 .wizard .steps { margin-top: 4px; }
 a.btn-primary, a.btn { text-decoration: none; }
+.diag { white-space: pre-wrap; word-break: break-all; font-family: var(--mono); font-size: 12px; background: var(--bg-subtle); border: 1px solid var(--border-soft); border-radius: 8px; padding: 8px; max-height: 240px; overflow: auto; }

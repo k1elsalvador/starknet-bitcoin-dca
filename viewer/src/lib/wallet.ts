@@ -36,17 +36,60 @@ export interface DetectedWallet {
   wallet: StarknetWindowObject
 }
 
+/** Names wallets are known to inject under (read directly too: some in-app browsers define them as non-own or late). */
+const KNOWN_KEYS = ['starknet_braavos', 'starknet_argentX', 'starknet_ready', 'starknet'] as const
+
+const windowKeys = (): string[] => {
+  const own = Object.getOwnPropertyNames(window).filter((k) => k.startsWith('starknet'))
+  return [...new Set([...own, ...KNOWN_KEYS])]
+}
+
 export function detectWallets(): DetectedWallet[] {
   const out: DetectedWallet[] = []
-  for (const key of Object.getOwnPropertyNames(window)) {
-    if (!key.startsWith('starknet')) continue
-    const w = (window as unknown as Record<string, unknown>)[key]
+  for (const key of windowKeys()) {
+    let w: unknown
+    try {
+      w = (window as unknown as Record<string, unknown>)[key]
+    } catch {
+      continue
+    }
     if (!isFullWallet(w) || out.some((o) => o.wallet === w || o.id === w.id)) continue
     const icon = typeof w.icon === 'string' ? w.icon : w.icon && typeof w.icon === 'object' ? w.icon.light : undefined
     // Only inline data: icons are rendered (CSP img-src 'self' data:; no remote images).
     out.push({ id: w.id, name: w.name, icon: icon?.startsWith('data:image/') ? icon : undefined, wallet: w })
   }
   return out
+}
+
+/** Inside the Braavos app's own browser (StarknetKit's test: "braavos" in the user agent). */
+export const isBraavosApp = (): boolean => typeof navigator !== 'undefined' && /braavos/i.test(navigator.userAgent)
+
+// ---- diagnostics for in-app browsers where no wallet shows up (text only, nothing sent anywhere)
+const cspLog: string[] = []
+/** Records Content-Security-Policy blocks, e.g. a wallet that injects itself with an inline script. Call once at startup. */
+export function startCspLog(): void {
+  document.addEventListener('securitypolicyviolation', (e) => {
+    if (cspLog.length < 10) cspLog.push(`${e.effectiveDirective} blocked ${e.blockedURI || '(inline)'}${e.sourceFile ? ` from ${e.sourceFile}` : ''}`)
+  })
+}
+
+export function walletDiagnostics(): string[] {
+  const lines = [`user agent: ${navigator.userAgent}`, `Braavos app browser: ${isBraavosApp() ? 'yes' : 'no'}`]
+  for (const key of windowKeys()) {
+    let w: unknown
+    try {
+      w = (window as unknown as Record<string, unknown>)[key]
+    } catch (e) {
+      lines.push(`${key}: throws (${String(e).slice(0, 60)})`)
+      continue
+    }
+    if (w === undefined) continue
+    const keys = w && typeof w === 'object' ? Object.keys(w).slice(0, 15).join(', ') : ''
+    lines.push(`${key}: ${typeof w}${keys ? ` {${keys}}` : ''}${isFullWallet(w) ? ' · usable' : ' · not usable (needs id, name, request())'}`)
+  }
+  if (lines.length === 2) lines.push('no window.starknet* object found')
+  lines.push(cspLog.length ? `CSP blocks: ${cspLog.join(' | ')}` : 'CSP blocks: none recorded')
+  return lines
 }
 
 let provider: RpcProvider | undefined

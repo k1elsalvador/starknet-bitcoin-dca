@@ -5,8 +5,8 @@ import { CHAIN_NAME, contractUrl, POLICY, REGISTRY, SWEEP } from '../lib/config'
 import { approveCall, mintCall } from '../lib/calls'
 import { authorizedTotal, eligibleNow, fundedAmount, isLive, slotAt, type PlanView } from '../lib/model'
 import { formatAgo, formatUsdc, fullHex, isStarknetAddress, parseUsdc, satsWithBtc, shortHex, usdc, usdcInput } from '../lib/units'
-import { AddressBlock, Big, Fact, Menu, Modal, pageUrl, useNow, WalletHelpDialog } from './kit'
-import { braavosDappLink, isPhone } from '../lib/wallet'
+import { AddressBlock, BraavosNotFound, Big, Fact, Menu, Modal, pageUrl, useNow, WalletHelpDialog } from './kit'
+import { braavosDappLink, isBraavosApp, isPhone } from '../lib/wallet'
 import { CallsReviewDialog, TxOutcome, txBusy, WalletCallsPreview } from './WalletCalls'
 
 /** First 8 hex of sha256(full address), for comparing with the README by eye (DCA-UX §3.4). */
@@ -46,6 +46,7 @@ export function UsdcColumn() {
   const views = ownerState?.views ?? []
   const f = funding(balances, views)
   const phone = useMemo(isPhone, [])
+  const braavosApp = useMemo(isBraavosApp, [])
   const ageS = balances ? (now * 1000 - balances.at) / 1000 : undefined
 
   const header = (
@@ -71,7 +72,7 @@ export function UsdcColumn() {
         <p className="muted" style={{ marginTop: 0 }}>Your Starknet wallet holds the USDC. Each buy takes only what its plan allows.</p>
         {walletState === 'none' ? (
           <>
-            {phone ? (
+            {braavosApp ? <BraavosNotFound /> : phone ? (
               <>
                 <p><strong>Open this page in your wallet app.</strong> On a phone the wallet connects only inside its own app browser, not in Safari or Chrome.</p>
                 <a className="btn-primary btn-block" href={braavosDappLink(pageUrl())}>Open in Braavos</a>

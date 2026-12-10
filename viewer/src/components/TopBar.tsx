@@ -1,7 +1,7 @@
 import { useApp, walletChainName } from '../app/AppContext'
 import { CHAIN_NAME, IS_MAINNET, PACKAGE_REGISTRY, REGISTRY } from '../lib/config'
 import { isLive, planStatus, slotAt, type PlanView } from '../lib/model'
-import { isPhone } from '../lib/wallet'
+import { isBraavosApp, isPhone } from '../lib/wallet'
 import { formatAgo, formatCountdown, shortHex } from '../lib/units'
 import { AddressBlock, Modal, useNow } from './kit'
 
@@ -47,7 +47,7 @@ export function TopBar({ onWorker, onInstall }: { onWorker: () => void; onInstal
     walletState === 'connecting' ? 'Approve in wallet…'
     : address ? (wrongChain ? 'Wrong network' : shortHex(address))
     : readOnly && owner ? `Watching ${shortHex(owner)}`
-    : wallets.length === 0 ? (isPhone() ? 'Open in wallet app' : 'Install a wallet')
+    : wallets.length === 0 ? (isBraavosApp() ? 'Wallet not found' : isPhone() ? 'Open in wallet app' : 'Install a wallet')
     : 'Connect wallet'
   return (
     <header className="topbar">

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import qrcode from 'qrcode-generator'
-import { braavosDappLink, isPhone } from '../lib/wallet'
+import { braavosDappLink, isBraavosApp, isPhone, walletDiagnostics } from '../lib/wallet'
 import type { Tone } from '../lib/model'
 import { fullHex, groupAddress, shortHex } from '../lib/units'
 
@@ -202,6 +202,14 @@ export function Big({ children, sub }: { children: ReactNode; sub?: ReactNode })
  */
 export function WalletHelpDialog({ onClose }: { onClose: () => void }) {
   const url = pageUrl()
+  if (isBraavosApp()) {
+    return (
+      <Modal title="Braavos wallet not visible yet" onClose={onClose}>
+        <BraavosNotFound />
+        <div className="dialog-actions"><button type="button" className="btn" onClick={onClose}>Close</button></div>
+      </Modal>
+    )
+  }
   if (isPhone()) {
     return (
       <Modal title="Use your wallet app" subtitle="On a phone, the wallet connects only inside its own app browser. A normal browser (Safari, Chrome) cannot see it." onClose={onClose}>
@@ -234,5 +242,26 @@ export function WalletHelpDialog({ onClose }: { onClose: () => void }) {
         <button type="button" className="btn" onClick={onClose}>Close</button>
       </div>
     </Modal>
+  )
+}
+
+/** Shown inside the Braavos app browser when no wallet object is found: retry, and what the page sees. */
+export function BraavosNotFound() {
+  const [lines, setLines] = useState(() => walletDiagnostics())
+  useEffect(() => {
+    const t = setInterval(() => setLines(walletDiagnostics()), 2000)
+    return () => clearInterval(t)
+  }, [])
+  const text = lines.join('\n')
+  return (
+    <>
+      <p style={{ marginTop: 0 }}>This is the Braavos app browser, but its wallet has not shown up on this page. Make sure Braavos is on <strong>Starknet Sepolia</strong> (testnet) and try reloading.</p>
+      <button type="button" className="btn-primary btn-block" onClick={() => location.reload()}>Reload</button>
+      <details style={{ marginTop: 10 }}>
+        <summary>What this page sees (for support)</summary>
+        <pre className="diag">{text}</pre>
+        <CopyButton text={text} label="Copy diagnostics" />
+      </details>
+    </>
   )
 }
