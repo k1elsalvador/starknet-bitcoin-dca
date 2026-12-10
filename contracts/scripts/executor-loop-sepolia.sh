@@ -22,9 +22,9 @@ while :; do
   live=0
   for PLAN in "$@"; do
     # get_plan: owner, allowed_executor, generation, amount_in, interval, next_at, window, remaining, slippage, max_fee, epoch, paused, exists
-    P=$(sncast call --url "$RPC" --contract-address "$REG" --function get_plan --calldata "$PLAN" 2>/dev/null | raw) || { log "plan $PLAN: read failed"; continue; }
+    P=$(sncast call --url "$RPC" --contract-address "$REG" --function get_plan --calldata "$PLAN" 2>/dev/null | raw) || { live=1; log "plan $PLAN: read failed, retrying"; continue; }
     read -r -a F <<<"$P"
-    [ "${#F[@]}" -ge 13 ] || { log "plan $PLAN: short read"; continue; }
+    [ "${#F[@]}" -ge 13 ] || { live=1; log "plan $PLAN: short read, retrying"; continue; }
     REMAINING=$((F[7])); EPOCH=$((F[10]))
     [ "$REMAINING" -gt 0 ] && live=1 || continue
     R=$(sncast call --url "$RPC" --contract-address "$REG" --function is_ready --calldata "$PLAN" 2>/dev/null | raw)
