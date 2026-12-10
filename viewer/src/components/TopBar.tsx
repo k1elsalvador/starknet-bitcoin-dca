@@ -1,7 +1,8 @@
 import { useApp, walletChainName } from '../app/AppContext'
 import { CHAIN_NAME, IS_MAINNET, PACKAGE_REGISTRY, REGISTRY } from '../lib/config'
-import { formatAgo, shortHex } from '../lib/units'
-import { AddressBlock, Modal } from './kit'
+import { isLive, planStatus, slotAt, type PlanView } from '../lib/model'
+import { formatAgo, formatCountdown, shortHex } from '../lib/units'
+import { AddressBlock, Modal, useNow } from './kit'
 
 /** One line for the worker pill (DCA-UX §1.1, §7.2). Never "offline". */
 export function workerSummary(workers: ReturnType<typeof useApp>['workers'], nowMs = Date.now()): { text: string; dot: string } {
@@ -19,26 +20,48 @@ export function workerSummary(workers: ReturnType<typeof useApp>['workers'], now
   return { text: 'Worker: no status seen', dot: 'dot-idle' }
 }
 
+/** The top-bar pill states the outcome for the user, not the worker (UX v2 §3.1). */
+export function outcome(views: PlanView[], now: number, funded: bigint | undefined): { text: string; dot: string } {
+  const live = views.filter(isLive)
+  if (live.length === 0) return { text: 'No active plan', dot: 'dot-idle' }
+  const running = live.filter((v) => !v.plan.paused)
+  if (running.length === 0) return { text: 'Plans paused', dot: 'dot-idle' }
+  const st = running.map((v) => ({ v, s: planStatus(v, now, funded) }))
+  const due = st.filter((x) => x.s.due)
+  if (due.length) {
+    const since = Math.min(...due.map((x) => slotAt(x.v.plan, now).slot))
+    return now - since > 3600 ? { text: 'Buy due, not run yet', dot: 'dot-red' } : { text: 'Buy due now', dot: 'dot-gold dot-pulse' }
+  }
+  const next = Math.min(...st.map((x) => x.s.nextBuy ?? Infinity))
+  if (!Number.isFinite(next)) return { text: 'No buy scheduled', dot: 'dot-idle' }
+  return { text: `Next buy ${formatCountdown(next - now)}`, dot: st.some((x) => x.s.tone === 'warn') ? 'dot-gold' : 'dot-green' }
+}
+
 export function TopBar({ onWorker }: { onWorker: () => void }) {
-  const { wallets, walletState, address, wrongChain, connect, workers } = useApp()
-  const ws = workerSummary(workers)
+  const { wallets, walletState, address, wrongChain, connect, owner, readOnly, ownerState, balances } = useApp()
+  const now = useNow(15_000)
+  const funded = balances ? (balances.usdc < balances.allowance ? balances.usdc : balances.allowance) : undefined
+  const o = ownerState ? outcome(ownerState.views, now, funded) : undefined
   const walletLabel =
     walletState === 'connecting' ? 'Approve in wallet…'
     : address ? (wrongChain ? 'Wrong network' : shortHex(address))
+    : readOnly && owner ? `Watching ${shortHex(owner)}`
     : wallets.length === 0 ? 'Install a wallet'
     : 'Connect wallet'
   return (
     <header className="topbar">
-      <button type="button" className="topbar-title" onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}>Bitcoin DCA</button>
+      <span className="topbar-title">Bitcoin DCA</span>
       <div className="topbar-spacer" />
-      <button type="button" className="topbar-pill" onClick={onWorker} aria-live="polite">
-        <span className={`dot ${ws.dot}`} aria-hidden="true" />
-        {ws.text}
-      </button>
+      {o && (
+        <button type="button" className="topbar-pill" onClick={onWorker} aria-live="polite" title="Who runs the buys">
+          <span className={`dot ${o.dot}`} aria-hidden="true" />
+          {o.text}
+        </button>
+      )}
       <button
         type="button"
-        className={`topbar-pill${wrongChain ? ' danger' : ''}${address ? ' mono' : ''}`}
-        onClick={() => (address ? document.getElementById('wallet')?.scrollIntoView({ behavior: 'smooth' }) : void connect())}
+        className={`topbar-pill${wrongChain ? ' danger' : ''}${address || owner ? ' mono' : ''}`}
+        onClick={() => (address || owner ? document.getElementById('usdc')?.scrollIntoView({ behavior: 'smooth' }) : void connect())}
       >
         {walletLabel}
       </button>
@@ -46,18 +69,11 @@ export function TopBar({ onWorker }: { onWorker: () => void }) {
   )
 }
 
-export function Banners({ onSettings }: { onSettings: () => void }) {
+export function Banners() {
   const { walletChain, wrongChain, switchChain, storageOk, infoError, tokenNote } = useApp()
   return (
     <div className="banners">
-      {!IS_MAINNET && (
-        <div className="banner-net">
-          <strong>TESTNET</strong> · {CHAIN_NAME}. Test tokens only; nothing here has value. Registry{' '}
-          <button type="button" className="btn-link" style={{ color: '#ffe9a8', minHeight: 0, padding: 0 }} onClick={onSettings}>
-            <span className="mono">{REGISTRY ? shortHex(REGISTRY) : 'not set'}</span>
-          </button>
-        </div>
-      )}
+      {!IS_MAINNET && <div className="banner-net"><strong>TESTNET</strong> · {CHAIN_NAME} · test tokens only, nothing here has value</div>}
       {!REGISTRY && <div className="notice-danger">This build has no DCA registry for {CHAIN_NAME} (the protocol package has not pinned one yet). Plans cannot be shown or created.</div>}
       {IS_MAINNET && REGISTRY && PACKAGE_REGISTRY && REGISTRY !== PACKAGE_REGISTRY && <div className="notice-danger">The registry in this build differs from the protocol package constant. Do not sign anything.</div>}
       {tokenNote === 'mismatch' && <div className="notice-danger">The registry's tokens are not the pinned USDC and strkBTC. This page refuses to sign.</div>}

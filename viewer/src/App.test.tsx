@@ -15,3 +15,11 @@ describe('hash routes', () => {
     expect(matchRoutes(routes, '/nope/deeper')?.[0].route.path).toBe('*')
   })
 })
+
+describe('watch route', () => {
+  it('#/watch/0x… opens the read-only view of that address', () => {
+    const m = matchRoutes(routes, '/watch/0x014df0c007a84f8b82bdac010caa885f6b7d1f6160f3796787b826f5899ea6f8')
+    expect(m?.[0].route.path).toBe('/watch/:addr')
+    expect(m?.[0].params.addr).toMatch(/^0x014d/)
+  })
+})

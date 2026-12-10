@@ -1,57 +1,76 @@
-import { useState } from 'react'
-import { BitcoinSection } from './components/BitcoinSection'
-import { Navigate, type RouteObject, useRoutes } from 'react-router-dom'
+import { useEffect, useState } from 'react'
+import { Navigate, type RouteObject, useParams, useRoutes } from 'react-router-dom'
 import { useApp } from './app/AppContext'
-import { Footer } from './components/Footer'
+import { useBitcoin } from './app/useBitcoin'
+import { BitcoinSection, btcTotal } from './components/BitcoinSection'
+import { FooterBar, FooterDialogs, type FooterDlg } from './components/Footer'
+import { Modal } from './components/kit'
 import { PlansSection } from './components/PlansSection'
 import { Banners, TopBar, WalletChooser } from './components/TopBar'
-import { WalletSection } from './components/WalletSection'
+import { UsdcColumn } from './components/WalletSection'
+import { WorkerPanel } from './components/WorkerPanel'
+import { authorizedTotal } from './lib/model'
+import { formatSats, formatUsdc, fullHex, isStarknetAddress, sameAddress } from './lib/units'
 
+const jump = (id: string) => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
 
-function CostPanel() {
+/** Phone only: the three answers before any scrolling (UX v2 §3.3). Each tile jumps to its card. */
+function SummaryTiles({ btcTotalSats }: { btcTotalSats?: bigint }) {
+  const { owner, balances, ownerState } = useApp()
+  if (!owner) return null
   return (
-    <details className="card">
-      <summary>Why buys are cheap and sweeps are batched</summary>
-      <dl className="facts small">
-        <div className="fact-row"><dt>Each buy: AVNU swap fee</dt><dd>0.13–0.14 % (measured)</dd></div>
-        <div className="fact-row"><dt>Each buy: worker fee</dt><dd>up to the max fee per buy you set (K1 reference: 0.05 USDC)</dd></div>
-        <div className="fact-row"><dt>Each buy: Bitcoin miner fee</dt><dd>none</dd></div>
-        <div className="fact-row"><dt>Each sweep: Garden fee</dt><dd>30 bps</dd></div>
-        <div className="fact-row"><dt>Each sweep: Bitcoin miner fee</dt><dd>142–154 sats at 1 sat/vB, once per sweep</dd></div>
-      </dl>
-      <p className="small">A direct on-chain conversion measured 0.99 % at 20 USDC, 0.66 % at 50 USDC and 0.55 % at 100 USDC. Batching buys into one sweep (default at 50,000 sats) pays the miner fee once instead of every time. The buy leg is enforced by a contract (oracle price floor, output always to your wallet); the Bitcoin leg goes through Garden, which you check yourself at sweep time.</p>
-    </details>
+    <div className="tiles">
+      <button type="button" className="tile" onClick={() => jump('usdc')}><span className="tile-label">USDC</span><span className="tile-value">{balances ? formatUsdc(balances.usdc) : '—'}</span></button>
+      <button type="button" className="tile" onClick={() => jump('plans')}><span className="tile-label">Approved</span><span className="tile-value">{ownerState ? formatUsdc(authorizedTotal(ownerState.views)) : '—'}</span></button>
+      <button type="button" className="tile" onClick={() => jump('bitcoin')}><span className="tile-label">Bitcoin</span><span className="tile-value">{btcTotalSats !== undefined ? formatSats(btcTotalSats) : '—'}</span></button>
+    </div>
   )
+}
+
+/** `#/watch/<address>`: read-only view of any address (no key, nothing to sign). */
+function useWatchRoute(): string | undefined {
+  const { addr } = useParams()
+  const { address, owner, setViewOnly } = useApp()
+  const valid = addr && isStarknetAddress(addr) ? fullHex(addr) : undefined
+  useEffect(() => {
+    if (valid && !address && !sameAddress(owner, valid)) setViewOnly(valid)
+  }, [valid, address, owner, setViewOnly])
+  return valid && address && !sameAddress(address, valid) ? valid : undefined
 }
 
 function Home() {
-  const [settingsOpen, setSettingsOpen] = useState(false)
+  const [dlg, setDlg] = useState<FooterDlg | 'worker'>()
+  const btc = useBitcoin()
+  const { balances } = useApp()
+  const shadowed = useWatchRoute()
+  const t = btcTotal(balances?.btc, btc)
   return (
-    <>
-      <Banners onSettings={() => setSettingsOpen(true)} />
-      <main className="page">
-        <h1 style={{ margin: '4px 0 0' }}>Bitcoin DCA</h1>
-        <p className="lede">Scheduled USDC → strkBTC buys on Starknet, enforced by an immutable contract, swept to your own Bitcoin address when you choose.</p>
-        <div className="two-col">
-          <WalletSection />
-          <div className="stack" style={{ marginTop: 0 }}>
-            <BitcoinSection />
-            <CostPanel />
-          </div>
-        </div>
-        <div style={{ marginTop: 16 }}>
-          <PlansSection />
-        </div>
-        <Footer settingsOpen={settingsOpen} setSettingsOpen={setSettingsOpen} />
+    <div className="app">
+      <TopBar onWorker={() => setDlg('worker')} />
+      <Banners />
+      {shadowed && <div className="notice-info banner-strip">A wallet is connected, so this shows it instead of <span className="mono">{shadowed}</span>. Disconnect (USDC ⋯) to watch that address.</div>}
+      <SummaryTiles btcTotalSats={t.total} />
+      <main className="dash">
+        <section className="col col-usdc" id="usdc" aria-labelledby="usdc-h"><UsdcColumn /></section>
+        <section className="col col-plans" id="plans" aria-labelledby="plans-h"><PlansSection /></section>
+        <section className="col col-btc" id="bitcoin" aria-labelledby="btc-h"><BitcoinSection btc={btc} onSettings={() => setDlg('settings')} /></section>
       </main>
-    </>
+      <FooterBar open={setDlg} />
+      {dlg === 'worker' ? (
+        <Modal title="Who runs the buys" onClose={() => setDlg(undefined)}>
+          <WorkerPanel />
+          <div className="dialog-actions"><button type="button" className="btn" onClick={() => setDlg(undefined)}>Close</button></div>
+        </Modal>
+      ) : <FooterDialogs dlg={dlg} onClose={() => setDlg(undefined)} />}
+    </div>
   )
 }
 
-/** Hash routes (ARCHITECTURE.md §6.1): `#/` and `#/plan/<id>`; anything else goes home. */
+/** Hash routes (ARCHITECTURE.md §6.1): `#/`, `#/plan/<id>` and `#/watch/<address>`; anything else goes home. */
 export const routes: RouteObject[] = [
   { path: '/', element: <Home /> },
   { path: '/plan/:id', element: <Home /> },
+  { path: '/watch/:addr', element: <Home /> },
   { path: '*', element: <Navigate to="/" replace /> },
 ]
 
@@ -60,7 +79,6 @@ export default function App() {
   const element = useRoutes(routes)
   return (
     <>
-      <TopBar onWorker={() => document.getElementById('worker')?.scrollIntoView({ behavior: 'smooth', block: 'center' })} />
       <WalletChooser />
       {element}
     </>

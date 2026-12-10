@@ -138,7 +138,7 @@ export function PlanWizard({ onClose }: { onClose: () => void }) {
   )
 
   return (
-    <Modal title="New authorization" subtitle="Nothing is signed until the last step." onClose={() => (clearTx(), onClose())} wide>
+    <Modal title="New plan" subtitle="Nothing is signed until the last step." onClose={() => (clearTx(), onClose())} wide>
       {nav}
       {step === 1 && (
         <>
@@ -283,7 +283,7 @@ export function PlanWizard({ onClose }: { onClose: () => void }) {
           <div className="subcard">
             <div className="field-label" style={{ marginTop: 0 }}>Totals</div>
             <dl className="facts">
-              <div className="fact-row"><dt>Total USDC authorized</dt><dd>{usdc(total)}</dd></div>
+              <div className="fact-row"><dt>Total USDC approved</dt><dd>{usdc(total)}</dd></div>
               <div className="fact-row"><dt>Allowance after approving</dt><dd>{usdc(approveTo)}<div className="faint">current {usdc(current)} + new {usdc(draftsTotal(thisBatch))}</div></dd></div>
               <div className="fact-row"><dt>Estimated cost per buy</dt><dd>≈ {usdc((amountIn * 13n) / 10_000n + maxFee)} ({formatPct(cost)})</dd></div>
               <div className="fact-row"><dt>Bitcoin miner fee</dt><dd>none now; once per sweep later</dd></div>

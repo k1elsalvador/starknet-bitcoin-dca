@@ -66,7 +66,7 @@ export function PlanActionDialog({ plan, kind, suggestedFee, onClose }: { plan: 
           <div className="row"><input id="pa-n" className="input input-num" inputMode="numeric" value={nText} onChange={(e) => setNText(e.target.value)} /> <span className="unit">buys</span></div>
           {!nOk && <p className="error-text">Enter a whole number{extendMode === 'add' ? ' of 1 or more' : ''}.</p>}
           {nOk && (
-            <p>Authorized becomes {newRemaining} × {usdc(plan.amountIn)} = {usdc(plan.amountIn * BigInt(newRemaining))}. {approveTo && <>Allowance after approving: {usdc(BigInt((approveTo.calldata as string[])[1]))} (current {usdc(allowance)}).</>}</p>
+            <p>Approved becomes {newRemaining} × {usdc(plan.amountIn)} = {usdc(plan.amountIn * BigInt(newRemaining))}. {approveTo && <>Allowance after approving: {usdc(BigInt((approveTo.calldata as string[])[1]))} (current {usdc(allowance)}).</>}</p>
           )}
         </>
       )

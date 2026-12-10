@@ -36,6 +36,10 @@ The registry is shown in full with a checksum: the first 8 hex of `sha256` of th
 
 RPC endpoints (Sepolia): `starknet-sepolia-rpc.publicnode.com`, `api.zan.top`, `starknet-sepolia.drpc.org`: three operators. A history row is "Verified on-chain" only when the receipts from at least two operators agree, contain the registry's `Executed` event with the row's `plan_id` and `owner` keys, and the tx hash backs no other row (§4.4).
 
+## Layout (UX v2)
+
+Three areas that follow the money: **USDC** (left), **Plans** (middle: what is approved, each plan, a purchase summary with the last buy verified on-chain, full history one click away) and **Bitcoin** (right: one total, always split into "In your Bitcoin wallet" and "Waiting on Starknet", plus the sweep). On a laptop (≥ 1100 × 640) the page fits the screen and lists scroll inside their column; on a phone the areas stack under three summary tiles. Secondary actions sit behind each area's ⋯ menu; every write, including mint, refund and "set HTLC allowance to 0", goes through the same "What your wallet will show" review. `#/watch/<address>` opens a read-only view of any address (no wallet needed). "Open on your phone" shows a QR of the page address only. "≈ $" values use the registry's own oracle (marked "test price" on testnet). Spec: `../../DCA-UX-v2.md`.
+
 ## Storage
 
 All keys are prefixed `starknet-bitcoin-dca:v1:`; the IndexedDB database is `starknet-bitcoin-dca`. Stored: relays, custom workers, the last wallet id, an optional read-only owner address, this browser's Nostr transport key (grants nothing), the Bitcoin destination (public key or address only) and sweep records. The optional Garden App ID lives in sessionStorage (this tab only). Plans and history are always read from the chain; sweep records are bookkeeping that the refund watcher re-checks on chain.

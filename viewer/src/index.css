@@ -215,3 +215,83 @@ details > summary { cursor: pointer; font-weight: 600; color: var(--navy); min-h
 details.card > summary { list-style-position: inside; }
 .footer { margin-top: 24px; font-size: 14px; color: var(--muted); }
 .footer .row { margin-top: 6px; }
+
+/* ================================================================== UX v2: three-column dashboard
+   Desktop (≥ 1100 × 640): the frame fills the viewport and never scrolls; each column scrolls on its own.
+   Smaller screens: summary tiles, then the three areas stacked, normal page scroll. */
+.app { min-height: 100dvh; display: flex; flex-direction: column; }
+.topbar { min-height: 48px; padding: 6px 14px; }
+.topbar-title { cursor: default; }
+.topbar-pill { min-height: 34px; }
+.banner-net { padding: 5px 16px; font-size: 13px; }
+.banner-strip { margin: 0; border-radius: 0; }
+
+.dash { display: grid; gap: 12px; padding: 12px; width: 100%; max-width: 1600px; margin: 0 auto; }
+.col { background: #fff; border: 1px solid var(--border); border-radius: 12px; padding: 16px; min-width: 0; }
+.col-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+.col-title { margin: 0; font-size: 13px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+
+.big { margin: 2px 0 10px; }
+.big-value { font-size: 32px; font-weight: 750; color: var(--navy); line-height: 1.15; overflow-wrap: anywhere; }
+.big-unit { font-size: 16px; font-weight: 600; color: var(--muted); }
+.big-sub { font-size: 13px; color: var(--muted); margin-top: 2px; }
+.status-line { display: flex; align-items: center; gap: 8px; margin: 6px 0; font-size: 14px; }
+.summary-line { margin: 0 0 10px; font-size: 14px; }
+.summary-line .dot { margin: 0 4px 1px 2px; vertical-align: middle; }
+.meta { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 4px 10px; font-size: 13px; color: var(--muted); margin-top: 10px; }
+.meta .btn-link { min-height: 24px; padding: 0 4px; text-decoration: none; font-size: 15px; }
+.divider { display: flex; align-items: center; gap: 8px; margin: 18px 0 8px; font-size: 13px; color: var(--faint); }
+.divider::before, .divider::after { content: ''; flex: 1; border-top: 1px solid var(--border-soft); }
+
+.parts { margin: 0; border: 1px solid var(--border-soft); border-radius: 10px; background: var(--bg-subtle); }
+.part { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; padding: 9px 12px; }
+.part + .part { border-top: 1px solid var(--border-soft); }
+.part dt { font-size: 14px; color: var(--text-soft); }
+.part dd { margin: 0; text-align: right; }
+.part .btn-link { min-height: 24px; padding: 0; }
+
+.plans { grid-template-columns: 1fr !important; gap: 10px; }
+.plan-card { padding: 12px 14px; }
+.plan-card .small { margin-top: 2px; }
+.plan-actions { align-items: center; margin-top: 8px; gap: 6px; }
+.plan-details { margin-top: 6px; border-top: 1px solid var(--border-soft); }
+.past { margin-top: 12px; }
+.danger-link { color: var(--red-text); }
+
+.purchases { margin-top: 12px; border: 1px solid var(--border-soft); border-radius: 10px; padding: 10px 12px; }
+.purchases-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.purchases-head .btn-link { min-height: 28px; }
+.last-buy { background: var(--bg-subtle); border-radius: 8px; padding: 8px 10px; }
+.tx-list { list-style: none; margin: 6px 0 0; padding: 0; font-size: 14px; }
+.tx-list li { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 4px 8px; padding: 6px 0; border-top: 1px solid var(--border-soft); }
+.tx-list li:first-child { border-top: 0; }
+.sweep-row { border-top: 1px solid var(--border-soft); padding: 8px 0 2px; }
+.sweep-row:first-child { border-top: 0; padding-top: 4px; }
+.sweep-row .btn-link { min-height: 26px; }
+
+.menu { position: relative; }
+.menu-btn { border: 1px solid var(--border-input); background: #fff; border-radius: 8px; min-width: 36px; min-height: 32px; cursor: pointer; font-size: 18px; line-height: 1; color: var(--text-soft); }
+.menu-btn:hover { background: var(--bg-subtle); }
+.menu-list { position: absolute; right: 0; top: calc(100% + 4px); z-index: 30; min-width: 220px; background: #fff; border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 8px 24px rgba(20, 22, 44, 0.14); padding: 4px; }
+.menu-item { display: block; width: 100%; text-align: left; border: 0; background: none; padding: 9px 12px; border-radius: 7px; cursor: pointer; font-size: 14px; color: var(--text); }
+.menu-item:hover:not(:disabled) { background: var(--bg-subtle); }
+.menu-item.danger { color: var(--red-text); }
+
+.footbar { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 14px; padding: 6px 14px; font-size: 13px; color: var(--muted); border-top: 1px solid var(--border); background: #fff; }
+.footbar .btn-link { min-height: 26px; padding: 0 2px; font-size: 13px; }
+.footbar-spacer { flex: 1; }
+
+.tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; padding: 12px 12px 0; }
+.tile { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; background: #fff; border: 1px solid var(--border); border-radius: 10px; padding: 8px 10px; cursor: pointer; text-align: left; min-width: 0; }
+.tile-label { font-size: 12px; color: var(--muted); font-weight: 600; }
+.tile-value { font-size: 16px; font-weight: 700; color: var(--navy); overflow-wrap: anywhere; }
+
+@media (min-width: 1100px) {
+  .dash { grid-template-columns: 300px minmax(0, 1fr) 380px; align-items: start; }
+  .tiles { display: none; }
+}
+@media (min-width: 1100px) and (min-height: 640px) {
+  .app { height: 100dvh; overflow: hidden; }
+  .dash { flex: 1; min-height: 0; align-items: stretch; }
+  .col { overflow-y: auto; min-height: 0; }
+}

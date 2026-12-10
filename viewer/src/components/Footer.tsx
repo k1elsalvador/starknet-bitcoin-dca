@@ -1,43 +1,99 @@
 import { useEffect, useRef, useState } from 'react'
 import { useApp } from '../app/AppContext'
-import { BTC_BRIDGE, BUILD, CHAIN_NAME, IS_MAINNET, PACKAGE_REGISTRY, REGISTRY, RPC_URLS, rpcOperator, SWEEP } from '../lib/config'
+import { BTC_BRIDGE, BUILD, CHAIN_NAME, contractUrl, IS_MAINNET, PACKAGE_REGISTRY, REGISTRY, RPC_URLS, rpcOperator, SWEEP } from '../lib/config'
 import { exportBackup, importBackup, loadGardenAppId, loadLastExport, loadSettings, parseBackup, saveGardenAppId, type Backup } from '../lib/storage'
-import { errorText, formatDateTime, fullHex } from '../lib/units'
+import { errorText, formatDateTime, fullHex, shortHex } from '../lib/units'
 import { deviceNpub, regenerateDeviceKey } from '../lib/worker'
 import { AddressBlock, CopyButton, ExternalLink, Modal, TwoPressButton } from './kit'
 import { useChecksum } from './WalletSection'
 
-export function Footer({ settingsOpen, setSettingsOpen }: { settingsOpen: boolean; setSettingsOpen: (v: boolean) => void }) {
+export type FooterDlg = 'settings' | 'backup' | 'fees' | 'registry'
+
+/** Thin bar: the pinned registry (short form + checksum), RPC operators, build, and the rest one click away. */
+export function FooterBar({ open }: { open: (d: FooterDlg) => void }) {
+  const checksum = useChecksum(REGISTRY)
+  const ops = new Set(RPC_URLS.map(rpcOperator)).size
+  return (
+    <footer className="footbar">
+      <span>Registry {REGISTRY ? <button type="button" className="btn-link mono" onClick={() => open('registry')}>{shortHex(REGISTRY)}</button> : 'not set'} <span className="mono">#{checksum ?? '…'}</span></span>
+      <span>{ops} RPC operator{ops === 1 ? '' : 's'}</span>
+      <span>build <span className="mono">{BUILD.commit.slice(0, 7)}</span></span>
+      <span className="footbar-spacer" />
+      <button type="button" className="btn-link" onClick={() => open('fees')}>How fees work</button>
+      <button type="button" className="btn-link" onClick={() => open('backup')}>Backup</button>
+      <button type="button" className="btn-link" onClick={() => open('settings')}>Settings</button>
+      <ExternalLink href={BUILD.repo}>Source</ExternalLink>
+    </footer>
+  )
+}
+
+export function FooterDialogs({ dlg, onClose }: { dlg?: FooterDlg; onClose: () => void }) {
+  if (dlg === 'settings') return <SettingsDialog onClose={onClose} />
+  if (dlg === 'backup') return <BackupDialog onClose={onClose} />
+  if (dlg === 'fees') return <FeesDialog onClose={onClose} />
+  if (dlg === 'registry') return <RegistryDialog onClose={onClose} />
+  return null
+}
+
+function RegistryDialog({ onClose }: { onClose: () => void }) {
+  const { info, tokenNote } = useApp()
+  const checksum = useChecksum(REGISTRY)
+  return (
+    <Modal title="DCA registry" subtitle="The immutable contract every plan runs through, pinned in this build." onClose={onClose}>
+      {REGISTRY ? (
+        <>
+          <AddressBlock value={REGISTRY} label="Registry address" />
+          <p className="faint">checksum <span className="mono">#{checksum ?? '…'}</span> (first 8 hex of sha256 of the address; compare with the README) · <ExternalLink href={contractUrl(fullHex(REGISTRY))}>Explorer</ExternalLink></p>
+          {info && (
+            <dl className="facts small">
+              <div className="fact-row"><dt>Spends (token_in)</dt><dd className="mono">{fullHex(info.tokenIn)}</dd></div>
+              <div className="fact-row"><dt>Buys (token_out)</dt><dd className="mono">{fullHex(info.tokenOut)}</dd></div>
+            </dl>
+          )}
+          {tokenNote === 'mock' && <p className="faint">Testnet: this registry uses mock tokens and a mock price oracle, read from the registry itself. Anyone can mint them.</p>}
+        </>
+      ) : <p className="error-text">No registry pinned for {CHAIN_NAME}.</p>}
+      <div className="dialog-actions"><button type="button" className="btn" onClick={onClose}>Close</button></div>
+    </Modal>
+  )
+}
+
+function FeesDialog({ onClose }: { onClose: () => void }) {
+  return (
+    <Modal title="How fees work" subtitle="Why buys are cheap and sweeps are batched." onClose={onClose}>
+      <dl className="facts small">
+        <div className="fact-row"><dt>Each buy: AVNU swap fee</dt><dd>0.13–0.14 % (measured)</dd></div>
+        <div className="fact-row"><dt>Each buy: worker fee</dt><dd>up to the max fee per buy you set (K1 reference: 0.05 USDC)</dd></div>
+        <div className="fact-row"><dt>Each buy: Bitcoin miner fee</dt><dd>none</dd></div>
+        <div className="fact-row"><dt>Each sweep: Garden fee</dt><dd>30 bps</dd></div>
+        <div className="fact-row"><dt>Each sweep: Bitcoin miner fee</dt><dd>142–154 sats at 1 sat/vB, once per sweep</dd></div>
+      </dl>
+      <p className="small">A direct on-chain conversion measured 0.99 % at 20 USDC, 0.66 % at 50 USDC and 0.55 % at 100 USDC. Batching buys into one sweep (default at 50,000 sats) pays the miner fee once instead of every time. The buy leg is enforced by a contract (oracle price floor, output always to your wallet); the Bitcoin leg goes through Garden, which you check yourself at sweep time.</p>
+      <div className="dialog-actions"><button type="button" className="btn" onClick={onClose}>Close</button></div>
+    </Modal>
+  )
+}
+
+function DeviceKey() {
   const [npub, setNpub] = useState<string>()
-  const [backupOpen, setBackupOpen] = useState(false)
   const [showKey, setShowKey] = useState(false)
   const { settings } = useApp()
   useEffect(() => {
     void deviceNpub().then(setNpub)
   }, [])
   return (
-    <footer className="footer">
-      <div className="card">
-        <div className="row-between">
-          <span>This browser's key <button type="button" className="btn-link mono" onClick={() => setShowKey(!showKey)}>{npub ? (showKey ? npub : `${npub.slice(0, 10)}…${npub.slice(-4)}`) : '…'}</button></span>
-          {npub && <CopyButton text={npub} />}
-        </div>
-        <p className="faint" style={{ margin: '4px 0' }}>
-          Used only to talk to workers over Nostr relays. It grants nothing: it cannot move funds, change plans, or sign for your wallet. Regenerating it only means private workers must approve this browser again.
-          {settings.customWorkers.length > 0 && ' You have custom workers; if one is private, request access again after regenerating.'}
-        </p>
-        <div className="row">
-          <TwoPressButton className="btn btn-small" label="Regenerate key" confirmLabel="Confirm: new key" onConfirm={() => void regenerateDeviceKey().then(setNpub)} />
-          <button type="button" className="btn btn-small" onClick={() => setBackupOpen(true)}>Backup</button>
-          <button type="button" className="btn btn-small" onClick={() => setSettingsOpen(true)}>Settings and integrity</button>
-        </div>
-        <p className="faint" style={{ marginBottom: 0 }}>
-          Build {BUILD.version} · <span className="mono">{BUILD.commit}</span> · {CHAIN_NAME} · <ExternalLink href={BUILD.repo}>Source</ExternalLink> · canonical address <span className="mono">{BUILD.canonicalUrl}</span>
-        </p>
+    <div className="subcard">
+      <div className="field-label" style={{ marginTop: 0 }}>This browser's key</div>
+      <div className="row-between">
+        <button type="button" className="btn-link mono" onClick={() => setShowKey(!showKey)}>{npub ? (showKey ? npub : `${npub.slice(0, 10)}…${npub.slice(-4)}`) : '…'}</button>
+        {npub && <CopyButton text={npub} />}
       </div>
-      {backupOpen && <BackupDialog onClose={() => setBackupOpen(false)} />}
-      {settingsOpen && <SettingsDialog onClose={() => setSettingsOpen(false)} />}
-    </footer>
+      <p className="faint" style={{ margin: '4px 0' }}>
+        Used only to talk to workers over Nostr relays. It grants nothing: it cannot move funds, change plans, or sign for your wallet. Regenerating it only means private workers must approve this browser again.
+        {settings.customWorkers.length > 0 && ' You have custom workers; if one is private, request access again after regenerating.'}
+      </p>
+      <TwoPressButton className="btn btn-small" label="Regenerate key" confirmLabel="Confirm: new key" onConfirm={() => void regenerateDeviceKey().then(setNpub)} />
+    </div>
   )
 }
 
@@ -77,7 +133,7 @@ function BackupDialog({ onClose }: { onClose: () => void }) {
   }
   return (
     <Modal title="Backup of this browser's bookkeeping" subtitle="Browser storage belongs to this address (origin) only. Moving to another host (for example from GitHub Pages to your own copy) needs Export here and Import there." onClose={onClose}>
-      <p className="small">Contains: relays, custom workers, Bitcoin destination(s) and sweep records (section (c), Phase 5). Contains no keys and no secrets. Plans and history are not in it: they live on the chain.</p>
+      <p className="small">Contains: relays, custom workers, your Bitcoin wallet's public key or address, and sweep records. Contains no keys and no secrets. Plans and history are not in it: they live on the chain.</p>
       <div className="row">
         <button type="button" className="btn" onClick={() => void doExport()}>Export JSON</button>
         <button type="button" className="btn" onClick={() => file.current?.click()}>Import JSON</button>
@@ -129,7 +185,7 @@ function SettingsDialog({ onClose }: { onClose: () => void }) {
         <p className="faint">The registry, RPC list, tokens and default worker come from this bundle and are never read from browser storage. To verify the bundle: check out commit {BUILD.commit} of {BUILD.repo}, run <span className="mono">npm ci && npm run build</span> in viewer/, and compare the files with what this site serves.</p>
       </div>
       <div className="subcard">
-        <div className="field-label" style={{ marginTop: 0 }}>Bitcoin sweep (section c)</div>
+        <div className="field-label" style={{ marginTop: 0 }}>Bitcoin sweep</div>
         <dl className="facts small">
           <div className="fact-row"><dt>Garden</dt><dd className="mono">{SWEEP.api}</dd></div>
           <div className="fact-row"><dt>Sweeps send</dt><dd>{SWEEP.symbol} ({SWEEP.sourceAsset}){SWEEP.standIn && <div className="faint">testnet stand-in for strkBTC, pinned in source</div>}</dd></div>
@@ -143,6 +199,7 @@ function SettingsDialog({ onClose }: { onClose: () => void }) {
         <input id="st-appid" className="input input-block mono" autoComplete="off" value={appId} onChange={(e) => setAppId(e.target.value)} placeholder="only if Garden starts requiring one" />
         <p className="faint">Kept for this browser tab only (gone when the tab closes) and sent only to Garden, from this browser. Get one at portal.garden.finance.</p>
       </div>
+      <DeviceKey />
       <label className="field-label" htmlFor="st-relays">Nostr relays for the worker (one per line)</label>
       <textarea id="st-relays" className="input input-block mono" value={relays} onChange={(e) => setRelays(e.target.value)} />
       {!relaysOk && <p className="error-text">Each relay must be a wss:// URL.</p>}

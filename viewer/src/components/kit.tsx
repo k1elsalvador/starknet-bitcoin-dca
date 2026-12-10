@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import qrcode from 'qrcode-generator'
 import type { Tone } from '../lib/model'
 import { fullHex, groupAddress, shortHex } from '../lib/units'
 
@@ -114,4 +115,82 @@ export function useNow(ms = 15_000): number {
     return () => clearInterval(t)
   }, [ms])
   return now
+}
+
+export interface MenuItem {
+  label: string
+  onClick: () => void
+  disabled?: boolean
+  danger?: boolean
+}
+
+/** The "⋯" menu that holds each area's secondary actions (UX v2 §4). */
+export function Menu({ label, items }: { label: string; items: (MenuItem | false | null | undefined)[] }) {
+  const [open, setOpen] = useState(false)
+  const ref = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!open) return
+    const onDoc = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) setOpen(false) }
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false)
+    document.addEventListener('mousedown', onDoc)
+    window.addEventListener('keydown', onKey)
+    return () => (document.removeEventListener('mousedown', onDoc), window.removeEventListener('keydown', onKey))
+  }, [open])
+  const list = items.filter((i): i is MenuItem => !!i)
+  if (!list.length) return null
+  return (
+    <div className="menu" ref={ref}>
+      <button type="button" className="menu-btn" aria-label={label} title={label} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}>⋯</button>
+      {open && (
+        <div className="menu-list" role="menu">
+          {list.map((i) => (
+            <button key={i.label} type="button" role="menuitem" className={`menu-item${i.danger ? ' danger' : ''}`} disabled={i.disabled} onClick={() => (setOpen(false), i.onClick())}>{i.label}</button>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
+
+/** A QR code drawn as SVG paths (no canvas, no images, no HTML strings). */
+export function QrCode({ text, size = 180 }: { text: string; size?: number }) {
+  const { n, d } = useMemo(() => {
+    const q = qrcode(0, 'M')
+    q.addData(text)
+    q.make()
+    const n = q.getModuleCount()
+    let d = ''
+    for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (q.isDark(r, c)) d += `M${c + 3} ${r + 3}h1v1h-1z`
+    return { n, d }
+  }, [text])
+  return (
+    <svg viewBox={`0 0 ${n + 6} ${n + 6}`} width={size} height={size} role="img" aria-label={`QR code for ${text}`} shapeRendering="crispEdges">
+      <rect width={n + 6} height={n + 6} fill="#fff" />
+      <path d={d} fill="#000" />
+    </svg>
+  )
+}
+
+/** The page's own address, without the hash: a QR of it reveals no wallet address. */
+export const pageUrl = (): string => location.origin + location.pathname
+
+export function PhoneDialog({ onClose }: { onClose: () => void }) {
+  const url = pageUrl()
+  return (
+    <Modal title="Open on your phone" subtitle="Scan it, then open the link inside your wallet app's browser (Ready or Braavos) so the wallet can connect there." onClose={onClose}>
+      <div style={{ display: 'flex', justifyContent: 'center', margin: '8px 0' }}><QrCode text={url} /></div>
+      <div className="row" style={{ justifyContent: 'center' }}><span className="mono small">{url}</span><CopyButton text={url} label="Copy link" /></div>
+      <p className="faint">The code holds only this page's address: no wallet address, nothing private.</p>
+      <div className="dialog-actions"><button type="button" className="btn" onClick={onClose}>Close</button></div>
+    </Modal>
+  )
+}
+
+export function Big({ children, sub }: { children: ReactNode; sub?: ReactNode }) {
+  return (
+    <div className="big">
+      <div className="big-value">{children}</div>
+      {sub && <div className="big-sub">{sub}</div>}
+    </div>
+  )
 }

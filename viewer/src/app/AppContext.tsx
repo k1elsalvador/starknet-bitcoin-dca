@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { Call, WalletAccount } from 'starknet'
 import { CONSTANTS, IS_MAINNET, REGISTRY, SWEEP } from '../lib/config'
-import { Chain, readBalances, readOwner, readRegistryInfo, waitForReceipt, type Balances, type OwnerState, type RegistryInfo } from '../lib/chain'
+import { Chain, readBalances, readOwner, readQuote, readRegistryInfo, waitForReceipt, type Balances, type OwnerState, type RegistryInfo } from '../lib/chain'
 import { loadSettings, loadWalletPrefs, saveSettings, saveWalletPrefs, storageAvailable, type Settings } from '../lib/storage'
 import { errorText, sameAddress } from '../lib/units'
 import { chainNameOf, connectWallet, detectWallets, isAppChain, isUserRejection, sendCalls, switchToAppChain, walletChainId, type DetectedWallet } from '../lib/wallet'
@@ -58,6 +58,8 @@ interface AppValue {
 
   balances?: Balances
   balancesError?: string
+  /** BTC/USD from the registry's own oracle (`quote_min_out`), for "≈ $" lines only. */
+  btcUsd?: { price: bigint; decimals: number; at: number }
   ownerState?: OwnerState
   ownerError?: string
   ownerLoading: boolean
@@ -106,6 +108,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [ownerAt, setOwnerAt] = useState<number>()
   const [tx, setTx] = useState<TxState>({ phase: 'idle' })
   const [workers, setWorkers] = useState<WorkerView[]>([])
+  const [btcUsd, setBtcUsd] = useState<{ price: bigint; decimals: number; at: number }>()
 
   const owner = address ?? viewOnly
   const readOnly = !address
@@ -134,6 +137,18 @@ export function AppProvider({ children }: { children: ReactNode }) {
         ? 'mismatch'
         : 'mock'
     : undefined
+
+  // ---- BTC/USD for display: the registry's oracle read (reverts when stale; then no "≈ $" is shown)
+  useEffect(() => {
+    if (!REGISTRY || !info) return
+    let cancelled = false
+    const read = () => readQuote(chain, REGISTRY!, 1_000_000n, 0)
+      .then((q) => !cancelled && setBtcUsd({ price: q.btcPrice, decimals: q.btcDecimals, at: Date.now() }))
+      .catch(() => !cancelled && setBtcUsd(undefined))
+    void read()
+    const t = setInterval(read, 120_000)
+    return () => { cancelled = true; clearInterval(t) }
+  }, [chain, info])
 
   // ---- wallet discovery (wallets inject asynchronously; look again shortly after load)
   useEffect(() => {
@@ -332,7 +347,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     wallets, walletState, walletError, account, address, walletName: activeWallet?.name, walletChain, wrongChain,
     connect, cancelChoose: () => setWalletState(wallets.length ? 'idle' : 'none'), disconnect, switchChain,
     owner, readOnly, setViewOnly,
-    balances, balancesError, ownerState, ownerError, ownerLoading, ownerAt, refresh,
+    balances, balancesError, btcUsd, ownerState, ownerError, ownerLoading, ownerAt, refresh,
     tx, send, clearTx, canSign,
     workers, askWorker,
   }

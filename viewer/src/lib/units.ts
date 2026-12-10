@@ -141,3 +141,9 @@ export function errorText(e: unknown): string {
   if (e instanceof Error) return e.message
   return String(e)
 }
+
+/** sats × (price / 10^decimals USD per BTC) -> "$167.85" (rounded down to the cent). */
+export function satsToUsd(sats: bigint, price: bigint, decimals: number): string {
+  const cents = (sats * price * 100n) / (10n ** BigInt(decimals) * 100_000_000n)
+  return (Number(cents) / 100).toLocaleString('en-US', { style: 'currency', currency: 'USD' })
+}

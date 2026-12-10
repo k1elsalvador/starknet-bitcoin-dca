@@ -25,7 +25,7 @@ function deltaClass(x: number | undefined, capBps: number): string {
   return ''
 }
 
-function Badge({ r }: { r?: VerificationResult | 'checking' }) {
+export function Badge({ r }: { r?: VerificationResult | 'checking' }) {
   if (!r || r === 'checking') return <Pill tone="neutral" dot pulse>Checking…</Pill>
   if (r.state === 'verified') return <span title={r.reason}><Pill tone="ok" dot>✔ Verified on-chain</Pill></span>
   if (r.state === 'claim') return <span title={r.reason}><Pill tone="neutral" dot>◌ Not yet verified</Pill></span>
@@ -33,13 +33,40 @@ function Badge({ r }: { r?: VerificationResult | 'checking' }) {
   return <span title={r.reason}><Pill tone="danger" dot>✕ Does not match chain</Pill></span>
 }
 
+export const rowKey = (r: Pick<ExecutedRow, 'txHash' | 'ev'>): string => `${r.txHash}:${r.ev.planId}`
+
+/** Each row checked against receipts from two RPC operators, which must agree (§4.4). */
+export function useVerification(rows: Pick<ExecutedRow, 'txHash' | 'ev'>[]): Record<string, VerificationResult | 'checking'> {
+  const { registry } = useApp()
+  const [results, setResults] = useState<Record<string, VerificationResult | 'checking'>>({})
+  const bound = useRef(new Map<string, string>())
+  const keys = rows.map(rowKey).join()
+  useEffect(() => {
+    if (!registry) return
+    let cancelled = false
+    const todo = rows.filter((r) => !results[rowKey(r)])
+    void (async () => {
+      for (const r of todo) {
+        if (cancelled) return
+        setResults((m) => ({ ...m, [rowKey(r)]: 'checking' }))
+        const rec = await receiptsByOperator(RPC_URLS, r.txHash)
+        const res = verifyReceipt(registry, { txHash: r.txHash, planId: r.ev.planId, owner: r.ev.owner, claimed: { amountIn: r.ev.amountIn, amountOut: r.ev.amountOut, workerFee: r.ev.workerFee } }, rec, bound.current)
+        if (!cancelled) setResults((m) => ({ ...m, [rowKey(r)]: res }))
+      }
+    })()
+    return () => {
+      cancelled = true
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [registry, keys])
+  return results
+}
+
 export function History({ rows, views, now }: { rows: ExecutedRow[]; views: PlanView[]; now: number }) {
   const { registry, chain, workers, owner, settings } = useApp()
   const [shown, setShown] = useState(PAGE)
-  const [results, setResults] = useState<Record<string, VerificationResult | 'checking'>>({})
   const [times, setTimes] = useState<Record<number, number>>({})
   const [claims, setClaims] = useState<Row[]>([])
-  const bound = useRef(new Map<string, string>())
 
   // Worker receipts are hints: rows the chain scan has not shown yet are listed as claims and verified.
   useEffect(() => {
@@ -64,27 +91,8 @@ export function History({ rows, views, now }: { rows: ExecutedRow[]; views: Plan
 
   const all: Row[] = useMemo(() => [...claims, ...rows.map((r) => ({ ...r, source: 'chain' as const }))], [claims, rows])
   const visible = all.slice(0, shown)
-  const key = (r: Row) => `${r.txHash}:${r.ev.planId}`
-
-  // Verify each visible row: receipts from two operators must agree (§4.4).
-  useEffect(() => {
-    if (!registry) return
-    let cancelled = false
-    const todo = visible.filter((r) => !results[key(r)])
-    void (async () => {
-      for (const r of todo) {
-        if (cancelled) return
-        setResults((m) => ({ ...m, [key(r)]: 'checking' }))
-        const rec = await receiptsByOperator(RPC_URLS, r.txHash)
-        const res = verifyReceipt(registry, { txHash: r.txHash, planId: r.ev.planId, owner: r.ev.owner, claimed: { amountIn: r.ev.amountIn, amountOut: r.ev.amountOut, workerFee: r.ev.workerFee } }, rec, bound.current)
-        if (!cancelled) setResults((m) => ({ ...m, [key(r)]: res }))
-      }
-    })()
-    return () => {
-      cancelled = true
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [registry, visible.map(key).join()])
+  const key = rowKey
+  const results = useVerification(visible)
 
   // Block timestamps for the visible rows (one header per block).
   useEffect(() => {

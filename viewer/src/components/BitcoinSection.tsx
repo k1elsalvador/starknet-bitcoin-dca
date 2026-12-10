@@ -1,20 +1,20 @@
 /**
- * Section (c): Bitcoin wallet and the sweep (ARCHITECTURE.md §5.2, §6.2, §7; DCA-UX §6).
+ * Bitcoin column: the user's own Bitcoin wallet and the sweep (ARCHITECTURE.md §5.2, §6.2, §7; DCA-UX §6).
  * Watch-only: the page never holds a Bitcoin key. Everything Garden, the bridge or mempool.space says
  * is rendered as text and labelled with its source.
  */
 import { useMemo, useState } from 'react'
 import { useApp } from '../app/AppContext'
-import { useBitcoin, type BitcoinState, type SweepView } from '../app/useBitcoin'
+import type { BitcoinState, SweepView } from '../app/useBitcoin'
 import { btcAddressUrl, btcTxUrl, BTC_BRIDGE, BTC_NETWORK, IS_MAINNET, SWEEP, txUrl } from '../lib/config'
 import { BtcKeyError, keyChecksum, parseBtcAddress, parseXpub, pathOf, deriveAddress, type ScriptType } from '../lib/btc'
 import { fullPathOf } from '../lib/btcData'
 import { allPass, checkSweepCalls, GardenError, orderRequest, refundCall, sweepCalls, verifyOrder, type CheckResult, type GardenFailure, type GardenOrder, type GardenQuote, type SweepExpectation } from '../lib/garden'
 import { listSweeps, loadGardenAppId, removeDestination, saveDestination, type BtcDestinationRecord, type SweepRecord } from '../lib/storage'
-import { errorText, formatDateTime, formatInterval, formatSats, satsWithBtc, shortHex } from '../lib/units'
+import { errorText, formatDateTime, formatInterval, formatPrice, formatSats, satsToUsd, satsWithBtc, shortHex } from '../lib/units'
 import { approveCall } from '../lib/calls'
-import { ExternalLink, Fact, Modal, Pill, TwoPressButton } from './kit'
-import { TxOutcome, txBusy, WalletCallsPreview } from './WalletCalls'
+import { Big, ExternalLink, Fact, Menu, Modal, Pill, TwoPressButton } from './kit'
+import { CallsReviewDialog, TxOutcome, txBusy, WalletCallsPreview } from './WalletCalls'
 
 const NET_LABEL = IS_MAINNET ? 'Bitcoin' : 'Bitcoin testnet4'
 
@@ -29,127 +29,165 @@ export function BtcAddress({ value, label }: { value: string; label?: string }) 
   )
 }
 
-export function BitcoinSection() {
-  const btc = useBitcoin()
-  const { settings, readOnly } = useApp()
-  const [setup, setSetup] = useState(false)
-  const [sweeping, setSweeping] = useState(false)
+/** Total bitcoin: strkBTC still on Starknet + confirmed BTC in the user's own wallet (when watched). */
+export function btcTotal(starknet: bigint | undefined, btc: BitcoinState): { total?: bigint; onchain?: bigint; onlyStarknet: boolean } {
+  const onchain = btc.dest && !btc.record?.needsConfirmation && btc.scan ? btc.scan.confirmed : undefined
+  if (starknet === undefined && onchain === undefined) return { onlyStarknet: true }
+  return { total: (starknet ?? 0n) + (onchain ?? 0n), onchain, onlyStarknet: onchain === undefined }
+}
+
+export function UsdLine({ sats }: { sats: bigint }) {
+  const { btcUsd } = useApp()
+  if (!btcUsd) return null
+  return <>≈ {satsToUsd(sats, btcUsd.price, btcUsd.decimals)} at {formatPrice(btcUsd.price, btcUsd.decimals)}{!IS_MAINNET && ' (test price)'}</>
+}
+
+type BtcDlg = 'setup' | 'sweep' | 'details' | 'remove' | 'deposits'
+
+/** Right column: how much bitcoin, where it is, and the sweep (UX v2 §4, right). */
+export function BitcoinSection({ btc, onSettings }: { btc: BitcoinState; onSettings: () => void }) {
+  const { balances, readOnly, canSign, owner } = useApp()
+  const [dlg, setDlg] = useState<BtcDlg>()
   const { record, dest, destError, destLoaded, scan, scanError, scanning, source } = btc
+  const t = btcTotal(balances?.btc, btc)
+  const sweepBal = balances?.sweepBalance
+  const enough = sweepBal !== undefined && sweepBal >= SWEEP.minSats
+  const sweepBlocked = !record || !!record.needsConfirmation || !dest ? 'Add your Bitcoin wallet first.'
+    : btc.breaks.length > 0 ? 'Refused: see the warning above.'
+    : !source ? 'Turn on a Bitcoin data source in Settings (a sweep needs a fresh scan to pick an unused address).'
+    : !scan ? 'Waiting for a wallet scan…'
+    : btc.next && !btc.next.ok ? btc.next.reason
+    : sweepBal === undefined ? undefined
+    : !enough ? `Garden's minimum is ${formatSats(SWEEP.minSats)}; you have ${formatSats(sweepBal)}${SWEEP.standIn ? ` of ${SWEEP.symbol}` : ''}.`
+    : undefined
+
+  const walletLine = !destLoaded ? <span className="muted">…</span>
+    : !record ? <button type="button" className="btn-link" onClick={() => setDlg('setup')}>Add your Bitcoin wallet</button>
+    : destError ? <span className="error-text">cannot be read · <button type="button" className="btn-link" onClick={() => setDlg('setup')}>set again</button></span>
+    : record.needsConfirmation ? <button type="button" className="btn-link" onClick={() => setDlg('setup')}>Check and confirm (from a backup)</button>
+    : !source ? <span className="muted">not shown · <button type="button" className="btn-link" onClick={onSettings}>Turn on</button></span>
+    : scanError ? <span className="error-text" title={scanError}>could not read {source.label}</span>
+    : !scan ? <span className="muted">checking…</span>
+    : <strong>{formatSats(scan.confirmed)}</strong>
 
   return (
-    <section className="card" id="bitcoin" aria-labelledby="btc-h">
-      <h2 className="section-title" id="btc-h"><span className="section-tag">(c)</span> Bitcoin wallet</h2>
-      {!IS_MAINNET && <p className="small muted" style={{ marginTop: 0 }}>Testnet build: Bitcoin testnet4 through Garden testnet{SWEEP.standIn ? `; sweeps send ${SWEEP.symbol} on Starknet Sepolia (Garden testnet has no strkBTC liquidity), through the same HTLC contract code` : ''}.</p>}
+    <>
+      <div className="col-head">
+        <h2 className="col-title" id="btc-h">Bitcoin</h2>
+        <Menu label="Bitcoin options" items={[
+          { label: record ? 'Change Bitcoin wallet' : 'Add your Bitcoin wallet', onClick: () => setDlg('setup') },
+          record && source && { label: scanning ? 'Checking…' : 'Refresh', onClick: () => void btc.rescan(), disabled: scanning },
+          dest && { label: 'Details', onClick: () => setDlg('details') },
+          record && { label: 'Remove Bitcoin wallet', onClick: () => setDlg('remove'), danger: true },
+        ]} />
+      </div>
 
-      {!destLoaded ? <p className="muted">Loading…</p> : !record ? (
-        <div>
-          <p style={{ marginTop: 0 }}>Choose where swept {IS_MAINNET ? 'bitcoin' : 'testnet coins'} go: your own {NET_LABEL} wallet. This page only needs its <strong>public</strong> account key (watch-only) or one address; it never sees a seed or private key.</p>
-          <button type="button" className="btn-primary" onClick={() => setSetup(true)}>Set your Bitcoin destination</button>
-        </div>
-      ) : destError ? (
-        <div className="notice-danger">The saved destination cannot be read ({destError}). <button type="button" className="btn-link" onClick={() => setSetup(true)}>Set it again</button></div>
-      ) : record.needsConfirmation ? (
-        <div className="notice-warn">
-          This destination came from a backup file. Before it is used, check index 0 against your own wallet again (a crafted backup could swap it).
-          <div style={{ marginTop: 8 }}><button type="button" className="btn btn-small" onClick={() => setSetup(true)}>Check and confirm</button></div>
-        </div>
-      ) : dest && (
+      {!owner && destLoaded && !record ? (
         <>
-          <DestinationSummary btc={btc} onChange={() => setSetup(true)} />
-          {btc.breaks.length > 0 && (
-            <div className="notice-danger" role="alert">
-              Your saved destination changed since the last sweep or deposit: {btc.breaks.length} address{btc.breaks.length > 1 ? 'es' : ''} seen before do{btc.breaks.length > 1 ? '' : 'es'} not derive from it ({btc.breaks.slice(0, 2).map((b) => b.address).join(', ')}). Sweeps are refused until this is resolved: restore the previous destination, or confirm you replaced it on purpose by removing old sweep records via Backup → Replace.
-            </div>
-          )}
-          <div className="subcard">
-            <div className="row-between">
-              <div className="field-label" style={{ marginTop: 0 }}>Balance and deposits</div>
-              {source && <button type="button" className="btn-link small" disabled={scanning} onClick={() => void btc.rescan()}>{scanning ? 'Checking…' : 'Refresh'}</button>}
-            </div>
-            {!source ? (
-              <p className="small muted">No Bitcoin data source is on. {BTC_BRIDGE ? '' : 'This build has no pinned Bitcoin bridge yet; '}turn on <strong>mempool.space</strong> in Settings to see balance and deposits (mempool.space then sees your addresses).</p>
-            ) : scanError ? (
-              <p className="small error-text">Could not read {source.label}: {scanError}</p>
-            ) : !scan ? <p className="small muted">Checking {source.label}…</p> : (
-              <>
-                <dl className="facts">
-                  <Fact label="Confirmed">{satsWithBtc(scan.confirmed)}</Fact>
-                  {scan.unconfirmed !== 0n && <Fact label="Unconfirmed">{satsWithBtc(scan.unconfirmed)}</Fact>}
-                  <Fact label="Addresses with history">{scan.usedExternal.length + scan.usedChange.length} (scanned {scan.addressesScanned}{scan.complete ? '' : ', stopped at the safety cap'})</Fact>
-                </dl>
-                <Deposits btc={btc} />
-                <p className="faint">Reported by {source.label}{settings.mempoolFallback && !BTC_BRIDGE ? ' (opt-in; it sees the addresses this page asks about)' : ''}, at {formatDateTime(Math.floor(scan.at / 1000))}. Balances here are informational; sweeps are checked on Starknet and with Garden.</p>
-              </>
-            )}
-          </div>
-          <SweepNudge btc={btc} onSweep={() => setSweeping(true)} readOnly={readOnly} />
+          <p style={{ marginTop: 0 }}><strong>Where your bitcoin ends up:</strong> your own Bitcoin wallet. This page only watches it.</p>
+          <button type="button" className="btn btn-block" onClick={() => setDlg('setup')}>Add your Bitcoin wallet</button>
+          <p className="faint">Public key or address only, never a seed. It can wait until your first sweep.</p>
         </>
+      ) : (
+        <Big sub={t.total !== undefined ? <><UsdLine sats={t.total} />{t.onlyStarknet && record && <div>on Starknet only</div>}</> : undefined}>
+          {t.total !== undefined ? formatSats(t.total) : '—'}
+        </Big>
+      )}
+
+      {btc.breaks.length > 0 && (
+        <div className="notice-danger" role="alert">
+          Your saved Bitcoin wallet changed since the last sweep or deposit: {btc.breaks.length} address{btc.breaks.length > 1 ? 'es' : ''} seen before do{btc.breaks.length > 1 ? '' : 'es'} not derive from it ({btc.breaks.slice(0, 2).map((b) => b.address).join(', ')}). Sweeps are refused until this is resolved: restore the previous wallet, or confirm you replaced it on purpose by removing old sweep records via Backup → Replace.
+        </div>
+      )}
+
+      {(owner || record) && <dl className="parts">
+        <div className="part">
+          <dt>In your Bitcoin wallet{dest?.record.label ? <span className="faint"> · {dest.record.label}</span> : null}</dt>
+          <dd>{walletLine}{scan && scan.unconfirmed !== 0n && <div className="faint">+{formatSats(scan.unconfirmed)} unconfirmed</div>}</dd>
+        </div>
+        <div className="part">
+          <dt>Waiting on Starknet (strkBTC)</dt>
+          <dd>{balances ? <strong>{formatSats(balances.btc)}</strong> : owner ? '—' : <span className="muted">connect a wallet</span>}</dd>
+        </div>
+      </dl>}
+
+      {owner && !readOnly && (
+        <div style={{ marginTop: 10 }}>
+          <button type="button" className="btn-primary btn-block" disabled={!!sweepBlocked || !canSign || sweepBal === undefined} onClick={() => setDlg('sweep')}>Sweep to my Bitcoin wallet</button>
+          {sweepBlocked && <p className="field-hint">{sweepBlocked}</p>}
+          {SWEEP.standIn && !sweepBlocked && <p className="faint">Testnet: sweeps send {SWEEP.symbol} ({formatSats(sweepBal ?? 0n)} here), Garden's testnet stand-in.</p>}
+        </div>
       )}
 
       <Sweeps btc={btc} />
+      {dest && source && scan && <Deposits btc={btc} limit={5} onAll={() => setDlg('deposits')} />}
 
-      {setup && <DestinationDialog current={record} onClose={() => setSetup(false)} onSaved={async () => { setSetup(false); await btc.reloadDestination() }} />}
-      {sweeping && dest && <SweepDialog btc={btc} onClose={() => { setSweeping(false); void btc.reloadSweeps() }} />}
-    </section>
+      {dlg === 'setup' && <DestinationDialog current={record} onClose={() => setDlg(undefined)} onSaved={async () => { setDlg(undefined); await btc.reloadDestination() }} />}
+      {dlg === 'sweep' && dest && <SweepDialog btc={btc} onClose={() => { setDlg(undefined); void btc.reloadSweeps() }} />}
+      {dlg === 'details' && dest && <BitcoinDetails btc={btc} onClose={() => setDlg(undefined)} />}
+      {dlg === 'deposits' && (
+        <Modal title="Bitcoin deposits" subtitle={source ? `Reported by ${source.label}; informational only.` : undefined} onClose={() => setDlg(undefined)}>
+          <Deposits btc={btc} limit={100} />
+          <div className="dialog-actions"><button type="button" className="btn" onClick={() => setDlg(undefined)}>Close</button></div>
+        </Modal>
+      )}
+      {dlg === 'remove' && (
+        <Modal title="Remove the Bitcoin wallet?" subtitle="This page forgets the public key or address. Nothing moves; your coins stay in your wallet. Sweep records stay." onClose={() => setDlg(undefined)}>
+          <div className="dialog-actions">
+            <button type="button" className="btn" onClick={() => setDlg(undefined)}>Back</button>
+            <TwoPressButton label="Remove" confirmLabel="Confirm: remove" onConfirm={() => void removeDestination().then(btc.reloadDestination).then(() => setDlg(undefined))} />
+          </div>
+        </Modal>
+      )}
+    </>
   )
 }
 
-function DestinationSummary({ btc, onChange }: { btc: BitcoinState; onChange: () => void }) {
+function BitcoinDetails({ btc, onClose }: { btc: BitcoinState; onClose: () => void }) {
+  const { settings } = useApp()
   const d = btc.dest!
   const r = d.record
+  const scan = btc.scan
   return (
-    <div className="subcard">
-      <div className="row-between">
-        <div className="field-label" style={{ marginTop: 0 }}>Destination{r.label ? `: ${r.label}` : ''}</div>
-        <Pill tone="ok" dot>Confirmed</Pill>
-      </div>
+    <Modal title="Bitcoin wallet details" subtitle={`${NET_LABEL} · watch-only: this page only has public information.`} onClose={onClose}>
       <dl className="facts small">
         <Fact label="Type">{r.type === 'xpub' ? `account key (${r.value.slice(0, 4)}), ${r.scriptType === 'p2wpkh' ? 'native SegWit p2wpkh (BIP84)' : 'Taproot p2tr (BIP86)'}` : `single address (${r.scriptType})`}</Fact>
         {r.type === 'xpub' && <Fact label="Key checksum"><span className="mono">#{keyChecksum(r.value)}</span> <span className="faint">(compare after a restore)</span></Fact>}
+        {scan && <Fact label="Addresses with history">{scan.usedExternal.length + scan.usedChange.length} (scanned {scan.addressesScanned}{scan.complete ? '' : ', stopped at the safety cap'})</Fact>}
+        {scan && <Fact label="Confirmed / unconfirmed">{satsWithBtc(scan.confirmed)}{scan.unconfirmed !== 0n ? ` · ${formatSats(scan.unconfirmed)} unconfirmed` : ''}</Fact>}
+        <Fact label="Data source">{btc.source ? `${btc.source.label}${scan ? `, at ${formatDateTime(Math.floor(scan.at / 1000))}` : ''}` : 'none (Settings)'}{settings.mempoolFallback && !BTC_BRIDGE ? <div className="faint">opt-in; mempool.space sees the addresses this page asks about</div> : null}</Fact>
       </dl>
       <BtcAddress value={d.first} label={r.type === 'xpub' ? `Index 0, ${pathOf(r.scriptType, BTC_NETWORK, 0, 0)}` : 'Address'} />
-      <div className="row" style={{ marginTop: 8, gap: 8 }}>
-        <button type="button" className="btn btn-small" onClick={onChange}>Change</button>
-        <TwoPressButton label="Remove" confirmLabel="Remove the destination?" onConfirm={() => void removeDestination().then(btc.reloadDestination)} />
-      </div>
-    </div>
+      <p className="faint">Balances here are informational; sweeps are checked on Starknet and with Garden.</p>
+      <div className="dialog-actions"><button type="button" className="btn" onClick={onClose}>Close</button></div>
+    </Modal>
   )
 }
 
-function Deposits({ btc }: { btc: BitcoinState }) {
-  const rows = (btc.scan?.txs ?? []).filter((t) => t.received > 0n).slice(0, 25)
+function Deposits({ btc, limit, onAll }: { btc: BitcoinState; limit: number; onAll?: () => void }) {
+  const all = (btc.scan?.txs ?? []).filter((t) => t.received > 0n)
+  const rows = all.slice(0, limit)
   const byTxid = new Map(btc.sweeps.filter((s) => s.record.btcTxid).map((s) => [s.record.btcTxid!, s]))
-  if (!rows.length) return <p className="small muted">No deposits yet.</p>
   return (
-    <ul className="stack" style={{ listStyle: 'none', padding: 0, margin: '8px 0' }}>
-      {rows.map((t) => {
-        const sw = byTxid.get(t.txid)
-        const p = t.outputs[0]?.path
-        return (
-          <li key={t.txid} className="row-between small" style={{ gap: 8, flexWrap: 'wrap' }}>
-            <span>{t.time ? formatDateTime(t.time) : 'unconfirmed'} · <strong>+{formatSats(t.received)}</strong>{p ? <span className="faint"> · {fullPathOf(btc.dest!, p, BTC_NETWORK)}</span> : null}</span>
-            <span>{sw && <Pill tone="ok">Sweep {sw.record.orderId.slice(0, 8)}</Pill>} <ExternalLink href={btcTxUrl(t.txid)}>{t.txid.slice(0, 8)}…</ExternalLink></span>
-          </li>
-        )
-      })}
-    </ul>
-  )
-}
-
-function SweepNudge({ btc, onSweep, readOnly }: { btc: BitcoinState; onSweep: () => void; readOnly: boolean }) {
-  const { balances, canSign } = useApp()
-  const bal = balances?.sweepBalance
-  if (bal === undefined) return null
-  const enough = bal >= SWEEP.minSats
-  return (
-    <div className="subcard">
-      <div className="field-label" style={{ marginTop: 0 }}>Sweep to Bitcoin</div>
-      <p className="small" style={{ marginTop: 0 }}>{SWEEP.symbol} in your Starknet wallet: <strong>{satsWithBtc(bal)}</strong>.{' '}
-        {bal >= SWEEP.threshold ? 'Enough to sweep in one go.' : enough ? `Below the suggested ${formatSats(SWEEP.threshold)}; sweeping now pays the Bitcoin miner fee on a smaller amount.` : `Garden's minimum is ${formatSats(SWEEP.minSats)}.`}
-      </p>
-      {btc.next && !btc.next.ok && <p className="small warn-text">{btc.next.reason}</p>}
-      {!readOnly && <button type="button" className="btn-primary" disabled={!enough || !canSign || btc.breaks.length > 0 || !btc.scan || (btc.next !== undefined && !btc.next.ok)} onClick={onSweep}>Sweep to my Bitcoin wallet</button>}
-      {!btc.scan && <p className="faint">A sweep needs a fresh wallet scan first (to pick an unused address).</p>}
+    <div className="purchases">
+      <div className="purchases-head">
+        <strong>Bitcoin deposits</strong>
+        {onAll && all.length > limit && <button type="button" className="btn-link" onClick={onAll}>All ({all.length})</button>}
+      </div>
+      {!rows.length ? <p className="small muted" style={{ margin: 0 }}>No deposits yet.</p> : (
+        <ul className="tx-list">
+          {rows.map((t) => {
+            const sw = byTxid.get(t.txid)
+            const p = t.outputs[0]?.path
+            return (
+              <li key={t.txid}>
+                <span>{t.time ? formatDateTime(t.time) : 'unconfirmed'}{p ? <span className="faint"> · {fullPathOf(btc.dest!, p, BTC_NETWORK)}</span> : null}</span>
+                <span><strong>+{formatSats(t.received)}</strong> {sw && <Pill tone="ok">sweep</Pill>} <ExternalLink href={btcTxUrl(t.txid)}>{t.txid.slice(0, 6)}…</ExternalLink></span>
+              </li>
+            )
+          })}
+        </ul>
+      )}
     </div>
   )
 }
@@ -324,7 +362,8 @@ function SweepDialog({ btc, onClose }: { btc: BitcoinState; onClose: () => void 
       {htlcAllowance > 0n ? (
         <div className="notice-danger">
           Your wallet still lets the Garden HTLC move {satsWithBtc(htlcAllowance)} of {SWEEP.symbol}. Set it to 0 first; this page approves the exact amount inside the sweep itself.
-          <div style={{ marginTop: 8 }}><button type="button" className="btn btn-small" disabled={!canSign || txBusy(tx)} onClick={() => void send([approveCall(SWEEP.token, SWEEP.htlc, 0n)], 'Set HTLC allowance to 0')}>Set it to 0</button></div>
+          <WalletCallsPreview calls={[approveCall(SWEEP.token, SWEEP.htlc, 0n)]} />
+          <div style={{ marginTop: 8 }}><button type="button" className="btn btn-small" disabled={!canSign || txBusy(tx)} onClick={() => void send([approveCall(SWEEP.token, SWEEP.htlc, 0n)], 'Set HTLC allowance to 0')}>Approve in wallet</button></div>
         </div>
       ) : !address ? (
         <div className="notice-warn">{btc.next && !btc.next.ok ? btc.next.reason : 'Waiting for a wallet scan to pick an unused address.'}</div>
@@ -378,7 +417,7 @@ function SweepDialog({ btc, onClose }: { btc: BitcoinState; onClose: () => void 
             </>
           )}
           {tx.phase !== 'idle' && tx.title === 'Sweep to Bitcoin' && <TxOutcome tx={tx} />}
-          {tx.phase === 'accepted' && tx.title === 'Sweep to Bitcoin' && <p className="small">Garden normally pays within minutes. Progress shows under "Sweeps" in section (c); if Garden never pays, a refund button appears there once the timelock has passed.</p>}
+          {tx.phase === 'accepted' && tx.title === 'Sweep to Bitcoin' && <p className="small">Garden normally pays within minutes. Progress shows under "Sweeps" in the Bitcoin column; if Garden never pays, a refund button appears there once the timelock has passed.</p>}
         </>
       )}
       {tx.phase !== 'idle' && tx.title === 'Set HTLC allowance to 0' && <TxOutcome tx={tx} />}
@@ -402,8 +441,8 @@ function sweepPill(v: SweepView): { tone: 'ok' | 'warn' | 'danger' | 'neutral' |
 function Sweeps({ btc }: { btc: BitcoinState }) {
   if (!btc.sweeps.length) return null
   return (
-    <div className="subcard">
-      <div className="field-label" style={{ marginTop: 0 }}>Sweeps</div>
+    <div className="purchases">
+      <div className="purchases-head"><strong>Sweeps</strong></div>
       <ul className="stack" style={{ listStyle: 'none', padding: 0, margin: 0 }}>
         {btc.sweeps.map((v) => <SweepRow key={v.record.orderId} v={v} btc={btc} />)}
       </ul>
@@ -412,39 +451,46 @@ function Sweeps({ btc }: { btc: BitcoinState }) {
 }
 
 function SweepRow({ v, btc }: { v: SweepView; btc: BitcoinState }) {
-  const { send, tx, canSign, readOnly } = useApp()
+  const { readOnly } = useApp()
+  const [open, setOpen] = useState(false)
+  const [refunding, setRefunding] = useState(false)
   const r: SweepRecord = v.record
   const pill = sweepPill(v)
   const stale = r.btcTxid && !v.arrived && Date.now() - r.createdAt > 3 * 3600_000
-  const refund = async () => {
-    if (!r.htlcOrderId) return
-    await send([refundCall(r.htlc, r.htlcOrderId)], `Refund sweep ${r.orderId.slice(0, 8)}`, async (hash) => btc.saveSweep({ ...r, refundTx: hash }))
-    await btc.reloadSweeps()
-  }
   return (
-    <li className="plan-card">
-      <div className="row-between" style={{ gap: 8, flexWrap: 'wrap' }}>
-        <strong>{satsWithBtc(BigInt(r.sats))}</strong>
+    <li className="sweep-row">
+      <div className="row-between" style={{ gap: 8 }}>
+        <span><strong>{formatSats(BigInt(r.sats))}</strong> <span className="faint">· {formatDateTime(Math.floor(r.createdAt / 1000))}</span></span>
         <Pill tone={pill.tone} dot>{pill.text}</Pill>
       </div>
-      <dl className="facts small">
-        <Fact label="Created">{formatDateTime(Math.floor(r.createdAt / 1000))}{r.imported ? ' (from a backup)' : ''}</Fact>
-        <Fact label="To">{r.destination}{r.path ? ` (${r.path})` : ''} · expects ≥ {formatSats(BigInt(r.destinationAmount))}</Fact>
-        <Fact label="Garden order"><span className="mono">{r.orderId.slice(0, 16)}…</span></Fact>
-        {r.initiateTx && <Fact label="Starknet"><ExternalLink href={txUrl(r.initiateTx)}>initiate {shortHex(r.initiateTx)}</ExternalLink>{r.refundTx && <> · <ExternalLink href={txUrl(r.refundTx)}>refund {shortHex(r.refundTx)}</ExternalLink></>}</Fact>}
-        {r.btcTxid && <Fact label="Bitcoin payout"><ExternalLink href={btcTxUrl(r.btcTxid)}>{r.btcTxid.slice(0, 16)}…</ExternalLink> <span className="faint">(txid reported by Garden)</span></Fact>}
-        {v.htlc?.kind === 'locked' && <Fact label="Refund possible">after block {v.htlc.refundableAt.toString()} (≈ {formatInterval(Math.round(Number(v.htlc.blocksLeft) * 1.7))} from now), if Garden has not paid</Fact>}
-      </dl>
+      {v.htlc?.kind === 'locked' && <div className="faint">Refund possible after block {v.htlc.refundableAt.toString()} (≈ {formatInterval(Math.round(Number(v.htlc.blocksLeft) * 1.7))}), if Garden has not paid.</div>}
       {stale && <div className="notice-warn small">Garden reports a payout, but your wallet history does not show it at {r.destination} yet. Check the transaction on a Bitcoin explorer{btc.source ? '' : ' (turn on a data source in Settings)'}.</div>}
       {v.watchError && <p className="small error-text">{v.watchError}</p>}
-      {v.htlc?.kind === 'refundable' && !readOnly && (
+      {v.htlc?.kind === 'refundable' && !readOnly && r.htlcOrderId && (
         <div className="notice-danger small">
-          Garden did not complete this sweep and the timelock has passed. The {formatSats(BigInt(r.sats))} locked in the HTLC can be returned to your Starknet wallet.
-          <div style={{ marginTop: 8 }}><button type="button" className="btn btn-small" disabled={!canSign || txBusy(tx)} onClick={() => void refund()}>Refund to my wallet</button></div>
+          Garden did not complete this sweep and the timelock has passed. The {formatSats(BigInt(r.sats))} locked in the HTLC can return to your Starknet wallet.
+          <div style={{ marginTop: 8 }}><button type="button" className="btn btn-small" onClick={() => setRefunding(true)}>Refund to my wallet…</button></div>
         </div>
       )}
-      {tx.phase !== 'idle' && tx.title === `Refund sweep ${r.orderId.slice(0, 8)}` && <TxOutcome tx={tx} />}
-      {r.status === 'redeemed' || r.status === 'initiated' ? <p className="faint"><ExternalLink href={btcAddressUrl(r.destination)}>Destination on mempool.space</ExternalLink></p> : null}
+      <button type="button" className="btn-link small" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? 'Hide details' : 'Details'}</button>
+      {open && (
+        <dl className="facts small">
+          <Fact label="To">{r.destination}{r.path ? ` (${r.path})` : ''} · expects ≥ {formatSats(BigInt(r.destinationAmount))}</Fact>
+          <Fact label="Garden order"><span className="mono">{r.orderId.slice(0, 16)}…</span>{r.imported ? ' (from a backup)' : ''}</Fact>
+          {r.initiateTx && <Fact label="Starknet"><ExternalLink href={txUrl(r.initiateTx)}>initiate {shortHex(r.initiateTx)}</ExternalLink>{r.refundTx && <> · <ExternalLink href={txUrl(r.refundTx)}>refund {shortHex(r.refundTx)}</ExternalLink></>}</Fact>}
+          {r.btcTxid && <Fact label="Bitcoin payout"><ExternalLink href={btcTxUrl(r.btcTxid)}>{r.btcTxid.slice(0, 16)}…</ExternalLink> <span className="faint">(txid reported by Garden)</span></Fact>}
+          {(r.status === 'redeemed' || r.status === 'initiated') && <Fact label="Destination"><ExternalLink href={btcAddressUrl(r.destination)}>on mempool.space</ExternalLink></Fact>}
+        </dl>
+      )}
+      {refunding && r.htlcOrderId && (
+        <CallsReviewDialog
+          title={`Refund sweep ${r.orderId.slice(0, 8)}`}
+          summary={<>Returns {satsWithBtc(BigInt(r.sats))} of {SWEEP.symbol} from the pinned Garden HTLC to this wallet. HTLC order id <span className="mono">{r.htlcOrderId}</span>.</>}
+          calls={[refundCall(r.htlc, r.htlcOrderId)]}
+          onSubmitted={async (hash) => btc.saveSweep({ ...r, refundTx: hash })}
+          onClose={() => { setRefunding(false); void btc.reloadSweeps() }}
+        />
+      )}
     </li>
   )
 }

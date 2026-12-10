@@ -2,11 +2,12 @@
  * "What your wallet will show" (T11 mitigation iii): every call, in order, with the raw value the
  * wallet displays next to its human meaning, and every address in full.
  */
+import { useEffect, type ReactNode } from 'react'
 import type { Call } from 'starknet'
 import { useApp, type TxState } from '../app/AppContext'
 import { DEFAULT_WORKER, REGISTRY, SWEEP, txUrl } from '../lib/config'
 import { formatBps, formatDateTime, formatInterval, rawUsdc, sameAddress, satsWithBtc, usdc } from '../lib/units'
-import { AddressBlock, ExternalLink } from './kit'
+import { AddressBlock, ExternalLink, Modal } from './kit'
 
 export function useAddressLabel(): (a: string) => string {
   const { info, tokenNote, address } = useApp()
@@ -132,3 +133,34 @@ export function TxOutcome({ tx }: { tx: TxState }) {
 }
 
 export const txBusy = (tx: TxState): boolean => tx.phase === 'waiting' || tx.phase === 'submitted'
+
+/**
+ * The one review every write goes through (UX v2 §5): what changes, the calls in full, then the
+ * outcome in place. Used for the small one-call actions that used to go straight to the wallet.
+ */
+export function CallsReviewDialog({ title, summary, calls, onClose, onSubmitted }: {
+  title: string
+  summary: ReactNode
+  calls: Call[]
+  onClose: () => void
+  onSubmitted?: (hash: string) => void | Promise<void>
+}) {
+  const { send, tx, canSign, clearTx } = useApp()
+  useEffect(() => clearTx(), [clearTx])
+  const close = () => (clearTx(), onClose())
+  return (
+    <Modal title={title} onClose={close}>
+      <p style={{ marginTop: 0 }}>{summary}</p>
+      <WalletCallsPreview calls={calls} />
+      <TxOutcome tx={tx} />
+      <div className="dialog-actions">
+        <button type="button" className="btn" onClick={close}>{tx.phase === 'accepted' ? 'Close' : 'Back'}</button>
+        {tx.phase !== 'accepted' && (
+          <button type="button" className="btn-primary" disabled={!canSign || txBusy(tx) || calls.length === 0} onClick={() => void send(calls, title, onSubmitted)}>
+            {tx.phase === 'waiting' ? 'Waiting for wallet…' : 'Approve in wallet'}
+          </button>
+        )}
+      </div>
+    </Modal>
+  )
+}
