@@ -26,7 +26,7 @@ describe('isPhone (device, not window width)', () => {
 })
 
 describe('braavosDappLink', () => {
-  it('drops the scheme and keeps the path (starknet-deeplink format)', () => {
-    expect(braavosDappLink('https://k1elsalvador.github.io/starknet-bitcoin-dca/')).toBe('https://starknet.app.link/dapp/k1elsalvador.github.io/starknet-bitcoin-dca/')
+  it('keeps the full page URL, scheme and path (StarknetKit braavosMobile format)', () => {
+    expect(braavosDappLink('https://k1elsalvador.github.io/starknet-bitcoin-dca/')).toBe('https://link.braavos.app/dapp/https://k1elsalvador.github.io/starknet-bitcoin-dca/')
   })
 })

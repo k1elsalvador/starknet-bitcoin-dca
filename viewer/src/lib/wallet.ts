@@ -101,8 +101,9 @@ export function isPhone(): boolean {
 }
 
 /**
- * Opens a page inside the Braavos app's browser (format from Braavos's starknet-deeplink library:
- * `https://starknet.app.link/dapp/<url without https://>`). Not tied to a network: the wallet's own
+ * Opens a page inside the Braavos app's browser: `https://link.braavos.app/dapp/<full URL>`, the
+ * format StarknetKit's Braavos Mobile connector uses (it passes `window.origin`; this page lives under
+ * a path on GitHub Pages, so the full page URL is passed). Not tied to a network: the wallet's own
  * network setting applies, and the page warns when it differs.
  */
-export const braavosDappLink = (pageUrl: string): string => `https://starknet.app.link/dapp/${pageUrl.replace(/^https?:\/\//, '')}`
+export const braavosDappLink = (pageUrl: string): string => `https://link.braavos.app/dapp/${pageUrl}`
