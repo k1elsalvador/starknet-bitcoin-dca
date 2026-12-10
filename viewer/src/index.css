@@ -323,3 +323,6 @@ a.btn-primary, a.btn { text-decoration: none; }
 .topbar-title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .topbar-pill { white-space: nowrap; flex: none; }
 .next-info-main .dot { margin-right: 8px; }
+.help-btn { width: 28px; height: 28px; border-radius: 50%; border: 1px solid var(--border-soft); background: #fff; color: var(--blue); font-weight: 700; cursor: pointer; flex: none; }
+.help-btn[aria-expanded="true"] { background: var(--blue-chip-bg); }
+.worker-help { margin-top: 8px; border-top: 1px solid var(--border-soft); padding-top: 4px; }

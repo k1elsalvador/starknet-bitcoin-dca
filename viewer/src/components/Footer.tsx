@@ -60,15 +60,15 @@ function RegistryDialog({ onClose }: { onClose: () => void }) {
 
 function FeesDialog({ onClose }: { onClose: () => void }) {
   return (
-    <Modal title="How fees work" subtitle="Why buys are cheap and sweeps are batched." onClose={onClose}>
+    <Modal title="How fees work" subtitle="Why buys are cheap and transfers are batched." onClose={onClose}>
       <dl className="facts small">
         <div className="fact-row"><dt>Each buy: AVNU swap fee</dt><dd>0.13–0.14 % (measured)</dd></div>
         <div className="fact-row"><dt>Each buy: worker fee</dt><dd>up to the max fee per buy you set (K1 reference: 0.05 USDC)</dd></div>
         <div className="fact-row"><dt>Each buy: Bitcoin miner fee</dt><dd>none</dd></div>
-        <div className="fact-row"><dt>Each sweep: Garden fee</dt><dd>30 bps</dd></div>
-        <div className="fact-row"><dt>Each sweep: Bitcoin miner fee</dt><dd>142–154 sats at 1 sat/vB, once per sweep</dd></div>
+        <div className="fact-row"><dt>Each transfer: Garden fee</dt><dd>30 bps</dd></div>
+        <div className="fact-row"><dt>Each transfer: Bitcoin miner fee</dt><dd>142–154 sats at 1 sat/vB, once per transfer</dd></div>
       </dl>
-      <p className="small">A direct on-chain conversion measured 0.99 % at 20 USDC, 0.66 % at 50 USDC and 0.55 % at 100 USDC. Batching buys into one sweep (default at 50,000 sats) pays the miner fee once instead of every time. The buy leg is enforced by a contract (oracle price floor, output always to your wallet); the Bitcoin leg goes through Garden, which you check yourself at sweep time.</p>
+      <p className="small">A direct on-chain conversion measured 0.99 % at 20 USDC, 0.66 % at 50 USDC and 0.55 % at 100 USDC. Batching buys into one transfer (default at 50,000 sats) pays the miner fee once instead of every time. The buy leg is enforced by a contract (oracle price floor, output always to your wallet); the Bitcoin leg goes through Garden, which you check yourself at transfer time.</p>
       <div className="dialog-actions"><button type="button" className="btn" onClick={onClose}>Close</button></div>
     </Modal>
   )
@@ -128,12 +128,12 @@ function BackupDialog({ onClose }: { onClose: () => void }) {
     if (!pending) return
     const r = await importBackup(pending, mode)
     updateSettings(loadSettings())
-    setMsg(`Imported (${mode}): ${r.newSweeps} sweep record(s) new to this browser, ${r.destinations} Bitcoin destination(s), settings and workers. Imported Bitcoin destinations must be re-confirmed against your wallet before use.`)
+    setMsg(`Imported (${mode}): ${r.newSweeps} transfer record(s) new to this browser, ${r.destinations} Bitcoin destination(s), settings and workers. Imported Bitcoin destinations must be re-confirmed against your wallet before use.`)
     setPending(undefined)
   }
   return (
     <Modal title="Backup of this browser's bookkeeping" subtitle="Browser storage belongs to this address (origin) only. Moving to another host (for example from GitHub Pages to your own copy) needs Export here and Import there." onClose={onClose}>
-      <p className="small">Contains: relays, custom workers, your Bitcoin wallet's public key or address, and sweep records. Contains no keys and no secrets. Plans and history are not in it: they live on the chain.</p>
+      <p className="small">Contains: relays, custom workers, your Bitcoin wallet's public key or address, and transfer records. Contains no keys and no secrets. Plans and history are not in it: they live on the chain.</p>
       <div className="row">
         <button type="button" className="btn" onClick={() => void doExport()}>Export JSON</button>
         <button type="button" className="btn" onClick={() => file.current?.click()}>Import JSON</button>
@@ -143,7 +143,7 @@ function BackupDialog({ onClose }: { onClose: () => void }) {
       {err && <p className="error-text">{err}</p>}
       {pending && (
         <div className="notice-queued">
-          Backup from {pending.exportedAt ? formatDateTime(Math.floor(pending.exportedAt / 1000)) : 'an unknown date'}{pending.origin ? `, made at ${pending.origin}` : ''}: {pending.settings.customWorkers.length} custom worker(s), {pending.sweeps.length} sweep record(s), {pending.btcDestination.length} destination(s). Merge (keeps both) or replace?
+          Backup from {pending.exportedAt ? formatDateTime(Math.floor(pending.exportedAt / 1000)) : 'an unknown date'}{pending.origin ? `, made at ${pending.origin}` : ''}: {pending.settings.customWorkers.length} custom worker(s), {pending.sweeps.length} transfer record(s), {pending.btcDestination.length} destination(s). Merge (keeps both) or replace?
           <div className="row" style={{ marginTop: 8 }}>
             <button type="button" className="btn btn-small" onClick={() => void apply('merge')}>Merge</button>
             <button type="button" className="btn btn-small" onClick={() => void apply('replace')}>Replace</button>
@@ -185,12 +185,12 @@ function SettingsDialog({ onClose }: { onClose: () => void }) {
         <p className="faint">The registry, RPC list, tokens and default worker come from this bundle and are never read from browser storage. To verify the bundle: check out commit {BUILD.commit} of {BUILD.repo}, run <span className="mono">npm ci && npm run build</span> in viewer/, and compare the files with what this site serves.</p>
       </div>
       <div className="subcard">
-        <div className="field-label" style={{ marginTop: 0 }}>Bitcoin sweep</div>
+        <div className="field-label" style={{ marginTop: 0 }}>Bitcoin transfer</div>
         <dl className="facts small">
           <div className="fact-row"><dt>Garden</dt><dd className="mono">{SWEEP.api}</dd></div>
-          <div className="fact-row"><dt>Sweeps send</dt><dd>{SWEEP.symbol} ({SWEEP.sourceAsset}){SWEEP.standIn && <div className="faint">testnet stand-in for strkBTC, pinned in source</div>}</dd></div>
+          <div className="fact-row"><dt>Transfers send</dt><dd>{SWEEP.symbol} ({SWEEP.sourceAsset}){SWEEP.standIn && <div className="faint">testnet stand-in for strkBTC, pinned in source</div>}</dd></div>
           <div className="fact-row"><dt>Garden HTLC (pinned)</dt><dd className="mono" style={{ wordBreak: 'break-all' }}>{fullHex(SWEEP.htlc)}</dd></div>
-          <div className="fact-row"><dt>Refused above</dt><dd>timelock {SWEEP.maxSourceTimelock} Starknet blocks · {SWEEP.sweepCap.toLocaleString('en-US')} sats per sweep · less than {SWEEP.minDestinationBps / 100} % of the amount in BTC</dd></div>
+          <div className="fact-row"><dt>Refused above</dt><dd>timelock {SWEEP.maxSourceTimelock} Starknet blocks · {SWEEP.sweepCap.toLocaleString('en-US')} sats per transfer · less than {SWEEP.minDestinationBps / 100} % of the amount in BTC</dd></div>
           <div className="fact-row"><dt>Bitcoin bridge</dt><dd>{BTC_BRIDGE ? <span className="mono">{BTC_BRIDGE.npub}</span> : 'none pinned in this build'}</dd></div>
         </dl>
         <label className="radio"><input type="checkbox" checked={mempool} onChange={(e) => setMempool(e.target.checked)} /> Use mempool.space for balance and deposits</label>
@@ -203,7 +203,7 @@ function SettingsDialog({ onClose }: { onClose: () => void }) {
       <label className="field-label" htmlFor="st-relays">Nostr relays for the worker (one per line)</label>
       <textarea id="st-relays" className="input input-block mono" value={relays} onChange={(e) => setRelays(e.target.value)} />
       {!relaysOk && <p className="error-text">Each relay must be a wss:// URL.</p>}
-      <p className="faint">Stored in this browser only. Custom RPCs, the registry, the Garden HTLC and the sweep limits are not editable here.</p>
+      <p className="faint">Stored in this browser only. Custom RPCs, the registry, the Garden HTLC and the transfer limits are not editable here.</p>
       <div className="dialog-actions">
         <button type="button" className="btn" onClick={onClose}>Close</button>
         <button type="button" className="btn-primary" disabled={!relaysOk} onClick={() => (updateSettings({ ...settings, relays: relayList, mempoolFallback: mempool }), saveGardenAppId(appId), onClose())}>Save</button>

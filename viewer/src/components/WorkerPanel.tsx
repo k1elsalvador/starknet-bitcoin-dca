@@ -7,30 +7,34 @@ import { CopyButton, Modal, Pill } from './kit'
 import { usdc, parseUsdc } from './planText'
 
 /** Status line per DCA-UX §7.2. States what is known and nothing more; never "offline". */
-function statusLine(w: WorkerView, nowMs: number): { tone: 'ok' | 'warn' | 'neutral' | 'danger'; text: string; pulse?: boolean } {
+function statusLine(w: WorkerView, nowMs: number): { tone: 'ok' | 'warn' | 'neutral' | 'danger'; word: string; text: string; pulse?: boolean } {
   const s = w.status?.status ?? w.info
-  if (s && s.chainId !== CHAIN_ID) return { tone: 'danger', text: `serves ${s.chainId}, not ${CHAIN_ID}. It will not run your plans.` }
-  if (s && !s.adapters.some((a) => a.kind === 'dca')) return { tone: 'danger', text: 'does not run DCA plans (no dca adapter)' }
-  if (s?.paused) return { tone: 'warn', text: "paused by its owner: plans naming it wait; permissionless plans may be run by anyone else" }
+  if (s && s.chainId !== CHAIN_ID) return { tone: 'danger', word: 'wrong network', text: `serves ${s.chainId}, not ${CHAIN_ID}. It will not run your plans.` }
+  if (s && !s.adapters.some((a) => a.kind === 'dca')) return { tone: 'danger', word: 'unsupported', text: 'does not run DCA plans (no dca adapter)' }
+  if (s?.paused) return { tone: 'warn', word: 'paused', text: "paused by its owner: plans naming it wait; permissionless plans may be run by anyone else" }
   if (w.status) {
     const age = nowMs / 1000 - w.status.createdAt
-    if (!w.status.status.gasOk) return { tone: 'warn', text: `status ${formatAgo(age)} · low gas: buys may be delayed` }
-    return age <= 180 ? { tone: 'ok', text: `status ${formatAgo(age)}` } : { tone: 'warn', text: `last status ${formatAgo(age)}` }
+    if (!w.status.status.gasOk) return { tone: 'warn', word: 'low gas', text: `status ${formatAgo(age)} · low gas: buys may be delayed` }
+    return age <= 180 ? { tone: 'ok', word: 'online', text: `status ${formatAgo(age)}` } : { tone: 'warn', word: 'quiet', text: `last status ${formatAgo(age)}` }
   }
-  if (w.ask.kind === 'answered') return { tone: 'ok', text: `answered ${formatAgo((nowMs - w.ask.at) / 1000)}` }
-  if (w.ask.kind === 'asking') return { tone: 'neutral', text: 'asking…', pulse: true }
-  if (w.ask.kind === 'no_answer') return { tone: 'neutral', text: 'no answer yet · last status: never this session. The relay path is slow at times; silence is not evidence.' }
-  if (w.ask.kind === 'error') return { tone: 'danger', text: `${errorLead(w.ask.code)} ${w.ask.message}` }
-  return { tone: 'neutral', text: 'no status seen' }
+  if (w.ask.kind === 'answered') return { tone: 'ok', word: 'online', text: `answered ${formatAgo((nowMs - w.ask.at) / 1000)}` }
+  if (w.ask.kind === 'asking') return { tone: 'neutral', word: 'checking', text: 'asking…', pulse: true }
+  if (w.ask.kind === 'no_answer') return { tone: 'neutral', word: 'no answer', text: 'no answer yet · last status: never this session. The relay path is slow at times; silence is not evidence.' }
+  if (w.ask.kind === 'error') return { tone: 'danger', word: 'error', text: `${errorLead(w.ask.code)} ${w.ask.message}` }
+  return { tone: 'neutral', word: 'unknown', text: 'no status seen' }
 }
 
 export function WorkerPanel() {
   const { workers, askWorker, settings, updateSettings } = useApp()
   const [adding, setAdding] = useState(false)
+  const [help, setHelp] = useState(false)
   const nowMs = Date.now()
   return (
     <div className="subcard" style={{ marginTop: 12 }} id="worker">
-      <div className="field-label" style={{ marginTop: 0 }}>Who runs the buys</div>
+      <div className="row-between">
+        <div className="field-label" style={{ marginTop: 0 }}>Who runs the buys</div>
+        <button type="button" className="help-btn" aria-expanded={help} aria-label="About workers" title="About workers" onClick={() => setHelp(!help)}>?</button>
+      </div>
       {workers.length === 0 && (
         <p className="small" style={{ marginTop: 0 }}>Any worker can run your buys. This page is not following one, so it cannot show a worker's status.</p>
       )}
@@ -41,7 +45,7 @@ export function WorkerPanel() {
           <div key={w.ref.npub} style={{ borderTop: '1px solid var(--border-soft)', padding: '8px 0' }}>
             <div className="row-between">
               <strong>{w.ref.label}</strong>
-              <Pill tone={line.tone} dot pulse={line.pulse}>{line.tone === 'ok' ? 'status' : line.tone === 'danger' ? 'problem' : line.tone === 'warn' ? 'attention' : 'waiting'}</Pill>
+              <Pill tone={line.tone} dot pulse={line.pulse}>{line.word}</Pill>
             </div>
             <div className="small">{line.text}</div>
             <details className="worker-details">
@@ -63,14 +67,15 @@ export function WorkerPanel() {
           </div>
         )
       })}
-      <details className="worker-details">
-        <summary>{workers.length ? 'More about workers…' : 'Worker details…'}</summary>
+      {help && (
+      <div className="worker-help">
         {workers.length === 0 && <p className="faint">A buy happens when someone calls the registry's execute for a due plan; a worker is a service that does this on time. This build has no pinned K1 worker for {CHAIN_NAME} yet. To see a worker's status here, add it by npub (your own, or one you trust).</p>}
         <div className="row" style={{ marginTop: 8 }}>
           <button type="button" className="btn btn-small" onClick={() => setAdding(true)}>Add your own worker</button>
         </div>
       <p className="faint">A worker only spends its own gas. It cannot move your USDC beyond what the registry allows, change where strkBTC goes, or change the price floor. The worst a bad worker can do is buy up to your slippage cap worse than the oracle, take the max fee per buy, or do nothing.</p>
-      </details>
+      </div>
+      )}
       {adding && <AddWorkerDialog onClose={() => setAdding(false)} />}
     </div>
   )

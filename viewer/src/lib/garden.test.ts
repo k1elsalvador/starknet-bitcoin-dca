@@ -76,7 +76,7 @@ describe('last gate before the wallet', () => {
   it("refuses Garden's unlimited approve", () => {
     const ap = fixture.garden.create.approval_transaction
     const unlimited = mod(0, (c) => ({ ...c, calldata: ap.calldata.map((v) => BigInt(v).toString()) }))
-    expect(checkSweepCalls(unlimited, ORDER, X)).toContain('approve amount must equal the swept amount exactly')
+    expect(checkSweepCalls(unlimited, ORDER, X)).toContain('approve amount must equal the amount sent exactly')
   })
   it('refuses a different spender, extra calls, or changed initiate arguments', () => {
     expect(checkSweepCalls(mod(0, (c) => ({ ...c, calldata: ['0x1234', c.calldata[1], '0'] })), ORDER, X)).toContain('approve spender must be the pinned HTLC')

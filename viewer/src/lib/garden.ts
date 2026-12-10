@@ -204,7 +204,7 @@ export function verifyOrder(o: GardenOrder, x: SweepExpectation): CheckResult[] 
   add('secret_hash', SECRET_HASH.test(strip0x(s.secret_hash)) && strip0x(s.secret_hash) === strip0x(d.secret_hash), 'Both sides locked to the same secret', `${strip0x(s.secret_hash)}`)
   add('source_timelock', Number.isInteger(s.timelock) && s.timelock > 0 && s.timelock <= x.maxSourceTimelock, 'Refund delay if Garden does not pay', `${s.timelock} Starknet blocks (accepted up to ${x.maxSourceTimelock})`)
   add('destination_timelock', Number.isInteger(d.timelock) && d.timelock >= x.minDestinationTimelock, "Garden's own Bitcoin lock", `${d.timelock} Bitcoin blocks (at least ${x.minDestinationTimelock})`)
-  add('cap', x.sats > 0n && x.sats <= x.sweepCap, 'Within this page’s sweep cap', `${x.sats} ≤ ${x.sweepCap} sats`)
+  add('cap', x.sats > 0n && x.sats <= x.sweepCap, 'Within this page’s transfer cap', `${x.sats} ≤ ${x.sweepCap} sats`)
   add('not_initiated', !s.initiate_tx_hash, 'Not started yet', s.initiate_tx_hash ? `already initiated in ${s.initiate_tx_hash}` : 'no initiate transaction yet')
   if (x.now !== undefined) {
     const deadline = typeof o.deadline === 'number' ? o.deadline : undefined
@@ -267,7 +267,7 @@ export function checkSweepCalls(calls: Call[], o: GardenOrder, x: SweepExpectati
   }
   if (!sameAddress(a.contractAddress, x.token) || a.entrypoint !== 'approve') errs.push('call 1 must be approve on the pinned token')
   if (a.calldata.length !== 3 || !sameAddress(a.calldata[0], x.htlc)) errs.push('approve spender must be the pinned HTLC')
-  if (n(a.calldata[1]) !== x.sats || n(a.calldata[2]) !== 0n) errs.push('approve amount must equal the swept amount exactly')
+  if (n(a.calldata[1]) !== x.sats || n(a.calldata[2]) !== 0n) errs.push('approve amount must equal the amount sent exactly')
   if (!sameAddress(i.contractAddress, x.htlc) || i.entrypoint !== 'initiate') errs.push('call 2 must be initiate on the pinned HTLC')
   const s = o.source_swap
   const ok = (() => {

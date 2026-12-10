@@ -324,7 +324,7 @@ export async function listSweeps(): Promise<SweepRecord[]> {
 }
 export async function putSweep(s: SweepRecord): Promise<void> {
   const v = sanitizeSweep(s)
-  if (!v) throw new Error('refusing to store a malformed sweep record')
+  if (!v) throw new Error('refusing to store a malformed transfer record')
   await (await getDb()).put('sweeps', v)
 }
 

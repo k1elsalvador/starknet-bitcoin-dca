@@ -51,7 +51,7 @@ export function UsdcColumn() {
 
   const header = (
     <div className="col-head">
-      <h2 className="col-title" id="usdc-h">USDC</h2>
+      <h2 className="col-title" id="usdc-h">You pay with</h2>
       {owner && (
         <Menu label="USDC options" items={[
           !readOnly && balances && info && { label: 'Change allowance', onClick: () => setDlg('allowance'), disabled: !canSign },
@@ -123,7 +123,7 @@ export function UsdcColumn() {
 
       {balances && balances.htlcAllowance > 0n && (
         <div className="notice-danger" role="alert">
-          The Garden HTLC can move {satsWithBtc(balances.htlcAllowance)} of {SWEEP.symbol} from this wallet. Sweeps approve the exact amount inside the sweep itself, so this should be 0.
+          The Garden HTLC can move {satsWithBtc(balances.htlcAllowance)} of {SWEEP.symbol} from this wallet. Transfers approve the exact amount inside the transfer itself, so this should be 0.
           {!readOnly && <div style={{ marginTop: 8 }}><button type="button" className="btn btn-small" disabled={!canSign} onClick={() => setDlg('htlc0')}>Set it to 0</button></div>}
         </div>
       )}
@@ -146,7 +146,7 @@ export function UsdcColumn() {
         <CallsReviewDialog title="Get 1,000 test USDC" summary="Mints 1,000 mock USDC to this wallet. Testnet only: anyone can mint this token and it has no value." calls={[mintCall(info.tokenIn, address, 1_000_000_000n)]} onClose={() => setDlg(undefined)} />
       )}
       {dlg === 'htlc0' && (
-        <CallsReviewDialog title="Set HTLC allowance to 0" summary={`Removes the Garden HTLC's permission to move ${SWEEP.symbol} from this wallet. Sweeps keep working: each one approves its exact amount in the same transaction.`} calls={[approveCall(SWEEP.token, SWEEP.htlc, 0n)]} onClose={() => setDlg(undefined)} />
+        <CallsReviewDialog title="Set HTLC allowance to 0" summary={`Removes the Garden HTLC's permission to move ${SWEEP.symbol} from this wallet. Transfers keep working: each one approves its exact amount in the same transaction.`} calls={[approveCall(SWEEP.token, SWEEP.htlc, 0n)]} onClose={() => setDlg(undefined)} />
       )}
       {dlg === 'details' && <UsdcDetails onClose={() => setDlg(undefined)} />}
     </>

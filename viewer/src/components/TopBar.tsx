@@ -86,7 +86,7 @@ export function Banners() {
   const { walletChain, wrongChain, switchChain, storageOk, infoError, tokenNote } = useApp()
   return (
     <div className="banners">
-      {!IS_MAINNET && <div className="banner-net"><strong>TESTNET</strong> · {CHAIN_NAME} · test tokens only, nothing here has value</div>}
+      {!IS_MAINNET && <div className="banner-net"><strong>TESTNET</strong> · {CHAIN_NAME}</div>}
       {!REGISTRY && <div className="notice-danger">This build has no DCA registry for {CHAIN_NAME} (the protocol package has not pinned one yet). Plans cannot be shown or created.</div>}
       {IS_MAINNET && REGISTRY && PACKAGE_REGISTRY && REGISTRY !== PACKAGE_REGISTRY && <div className="notice-danger">The registry in this build differs from the protocol package constant. Do not sign anything.</div>}
       {tokenNote === 'mismatch' && <div className="notice-danger">The registry's tokens are not the pinned USDC and strkBTC. This page refuses to sign.</div>}

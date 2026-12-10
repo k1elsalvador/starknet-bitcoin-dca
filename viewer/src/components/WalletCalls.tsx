@@ -50,7 +50,7 @@ function Args({ call }: { call: Call }) {
       break
     }
     case 'refund':
-      rows.push(['order_id', <span className="mono" style={{ wordBreak: 'break-all' }}>{c[0]}</span>], ['', 'returns the locked amount to the wallet that started the sweep'])
+      rows.push(['order_id', <span className="mono" style={{ wordBreak: 'break-all' }}>{c[0]}</span>], ['', 'returns the locked amount to the wallet that started the transfer'])
       break
     case 'mint': {
       const amt = u256(c[1], c[2])

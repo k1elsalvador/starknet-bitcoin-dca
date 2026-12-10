@@ -49,7 +49,7 @@ export function PlansSection() {
   return (
     <>
       <div className="col-head">
-        <h2 className="col-title" id="plans-h">Plans</h2>
+        <h2 className="col-title" id="plans-h">Your plans</h2>
         {owner && !readOnly && views.length > 0 && <button type="button" className="btn-primary btn-small" disabled={!canSign} onClick={() => setWizard(true)}>+ New plan</button>}
       </div>
       {ownerError && <p className="error-text">Could not read plans from the chain: {ownerError}</p>}

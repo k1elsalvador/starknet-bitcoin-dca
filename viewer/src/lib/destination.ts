@@ -32,7 +32,7 @@ export function nextSweepIndex(x: IndexInput): IndexDecision {
   let i = 0
   while (taken.has(i)) i++
   if (i > highestFunded + GAP_RULES.maxAboveHighestFunded) {
-    return { ok: false, reason: `Too many sweeps are still waiting for their Bitcoin deposit (the next address would be index ${i}, more than ${GAP_RULES.maxAboveHighestFunded} above the highest funded index ${Math.max(highestFunded, 0)}). Wait for a deposit to arrive.` }
+    return { ok: false, reason: `Too many transfers are still waiting for their Bitcoin deposit (the next address would be index ${i}, more than ${GAP_RULES.maxAboveHighestFunded} above the highest funded index ${Math.max(highestFunded, 0)}). Wait for a deposit to arrive.` }
   }
   if (i > GAP_RULES.absoluteMaxIndex) return { ok: false, reason: `The next address would be index ${i}, above index ${GAP_RULES.absoluteMaxIndex}; your wallet might not scan that far. Use a fresh account or a static address.` }
   return { ok: true, index: i }
