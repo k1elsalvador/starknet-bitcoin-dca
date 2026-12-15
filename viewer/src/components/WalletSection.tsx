@@ -56,6 +56,7 @@ export function UsdcColumn() {
       {owner && (
         <Menu label="USDC options" items={[
           !readOnly && balances && info && { label: 'Change allowance', onClick: () => setDlg('allowance'), disabled: !canSign },
+          !readOnly && app.showTestToken && { label: 'Show mUSDC in wallet', onClick: () => void app.showTestToken?.('in').catch(() => undefined) },
           { label: 'Copy address', onClick: () => void navigator.clipboard?.writeText(fullHex(owner)) },
           { label: 'View on explorer', onClick: () => window.open(contractUrl(fullHex(owner)), '_blank', 'noopener,noreferrer') },
           { label: 'Details', onClick: () => setDlg('details') },

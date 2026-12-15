@@ -167,3 +167,16 @@ export function isPhone(): boolean {
  * network setting applies, and the page warns when it differs.
  */
 export const braavosDappLink = (pageUrl: string): string => `https://link.braavos.app/dapp/${pageUrl}`
+
+export interface WatchedToken {
+  address: string
+  symbol: string
+  decimals: number
+  name: string
+}
+
+/** Testnet tokens are on no wallet's list: ask the wallet to show one (`wallet_watchAsset`; not a signature). */
+export async function watchToken(w: DetectedWallet, t: WatchedToken): Promise<boolean> {
+  const r = await w.wallet.request({ type: 'wallet_watchAsset', params: { type: 'ERC20', options: t } } as never)
+  return r === true
+}

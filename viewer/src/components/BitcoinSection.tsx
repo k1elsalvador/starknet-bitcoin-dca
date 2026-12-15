@@ -46,7 +46,7 @@ type BtcDlg = 'setup' | 'sweep' | 'details' | 'remove' | 'deposits'
 
 /** Right column: how much bitcoin, where it is, and the sweep (UX v2 §4, right). */
 export function BitcoinSection({ btc, onSettings }: { btc: BitcoinState; onSettings: () => void }) {
-  const { balances, readOnly, canSign, owner } = useApp()
+  const { balances, readOnly, canSign, owner, showTestToken } = useApp()
   const [dlg, setDlg] = useState<BtcDlg>()
   const { record, dest, destError, destLoaded, scan, scanError, scanning, source } = btc
   const t = btcTotal(balances?.btc, btc)
@@ -77,6 +77,7 @@ export function BitcoinSection({ btc, onSettings }: { btc: BitcoinState; onSetti
         <Menu label="Bitcoin options" items={[
           { label: record ? 'Change Bitcoin wallet' : 'Add your Bitcoin wallet', onClick: () => setDlg('setup') },
           record && source && { label: scanning ? 'Checking…' : 'Refresh', onClick: () => void btc.rescan(), disabled: scanning },
+          !readOnly && showTestToken && { label: 'Show mstrkBTC in wallet', onClick: () => void showTestToken('out').catch(() => undefined) },
           dest && { label: 'Details', onClick: () => setDlg('details') },
           record && { label: 'Remove Bitcoin wallet', onClick: () => setDlg('remove'), danger: true },
         ]} />

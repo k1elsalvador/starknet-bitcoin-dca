@@ -41,3 +41,9 @@ export async function askDrip(address: string): Promise<DripResult> {
   saveDripAsked(markKey(address), String(r?.status ?? ''))
   return r
 }
+
+/** The Sepolia v2 test tokens (contracts/src/mocks/test_token.cairo), for "show in wallet". */
+export const TEST_TOKEN_META = {
+  in: { symbol: 'mUSDC', decimals: 6, name: 'Mock USDC (testnet)' },
+  out: { symbol: 'mstrkBTC', decimals: 8, name: 'Mock strkBTC (testnet)' },
+} as const

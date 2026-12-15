@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useApp } from '../app/AppContext'
 import { txUrl } from '../lib/config'
 import { askDrip, DRIP_MIN_STRK, dripAsked, needsDrip, SEPOLIA_FAUCET } from '../lib/drip'
@@ -18,7 +18,8 @@ const POLL_FOR_MS = 180_000
  */
 /** `onMint` opens the wallet mint (the fallback when the drip cannot help). */
 export function TestnetDrip({ onMint }: { onMint?: () => void }) {
-  const { address, balances, readOnly, wrongChain, tokenNote, refresh } = useApp()
+  const { address, balances, readOnly, wrongChain, tokenNote, refresh, showTestToken } = useApp()
+  const shown = useRef(false)
   const [st, setSt] = useState<State>({ s: 'idle' })
   const empty = !readOnly && !wrongChain && tokenNote === 'mock' && !!address && needsDrip(balances)
 
@@ -34,6 +35,13 @@ export function TestnetDrip({ onMint }: { onMint?: () => void }) {
       (e) => setSt({ s: 'failed', why: errorText(e) }),
     )
   }, [empty, address, st.s])
+
+  // Funds landed: ask the wallet to list the test token once (wallets only know tokens on their lists).
+  useEffect(() => {
+    if (st.s !== 'sent' || empty || shown.current || !showTestToken) return
+    shown.current = true
+    void showTestToken('in').catch(() => undefined)
+  }, [st.s, empty, showTestToken])
 
   // Funds are on their way: re-read balances until they land.
   useEffect(() => {

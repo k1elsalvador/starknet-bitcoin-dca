@@ -3,10 +3,11 @@ import type { Call, WalletAccount } from 'starknet'
 import { CONSTANTS, IS_MAINNET, REGISTRY, SWEEP } from '../lib/config'
 import { Chain, readBalances, readOwner, readQuote, readRegistryInfo, waitForReceipt, type Balances, type OwnerState, type RegistryInfo } from '../lib/chain'
 import { loadSettings, loadWalletPrefs, saveSettings, saveWalletPrefs, storageAvailable, type Settings } from '../lib/storage'
-import { errorText, sameAddress } from '../lib/units'
+import { errorText, fullHex, sameAddress } from '../lib/units'
 import { isLive, slotAt } from '../lib/model'
-import { chainNameOf, connectWallet, detectWallets, isAppChain, isUserRejection, sendCalls, switchToAppChain, walletChainId, type DetectedWallet } from '../lib/wallet'
+import { chainNameOf, connectWallet, detectWallets, isAppChain, isUserRejection, sendCalls, switchToAppChain, walletChainId, watchToken, type DetectedWallet } from '../lib/wallet'
 import { askInfo, classifyError, subscribeStatus, workerList, type AskState, type InfoResult, type SelectedStatus, type WorkerRef } from '../lib/worker'
+import { TEST_TOKEN_META } from '../lib/drip'
 
 export type WalletState = 'none' | 'idle' | 'choosing' | 'connecting' | 'rejected' | 'connected'
 
@@ -66,6 +67,8 @@ interface AppValue {
   ownerLoading: boolean
   ownerAt?: number
   refresh: () => Promise<void>
+  /** Testnet: asks the connected wallet to list a test token (`in` = mUSDC, `out` = mstrkBTC). */
+  showTestToken?: (which: 'in' | 'out') => Promise<boolean>
 
   tx: TxState
   /** `onSubmitted` runs as soon as the wallet returns a hash (before the receipt), so callers can record it. */
@@ -361,12 +364,18 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setSettings(loadSettings())
   }, [])
 
+  const showTestToken = useMemo(() => {
+    if (!activeWallet || !info || tokenNote !== 'mock' || IS_MAINNET) return undefined
+    return (which: 'in' | 'out') => watchToken(activeWallet, { address: fullHex(which === 'in' ? info.tokenIn : info.tokenOut), ...TEST_TOKEN_META[which] })
+  }, [activeWallet, info, tokenNote])
+
   const value: AppValue = {
     settings, updateSettings, storageOk, chain, registry: REGISTRY, info, infoError, tokenNote,
     wallets, walletState, walletError, account, address, walletName: activeWallet?.name, walletChain, wrongChain,
     connect, cancelChoose: () => setWalletState(wallets.length ? 'idle' : 'none'), disconnect, switchChain,
     owner, readOnly, setViewOnly,
     balances, balancesError, btcUsd, ownerState, ownerError, ownerLoading, ownerAt, refresh,
+    showTestToken,
     tx, send, clearTx, canSign,
     workers, askWorker,
   }
