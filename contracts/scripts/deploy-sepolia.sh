@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Sepolia deployment of DcaRegistry + mocks (MockERC20 mUSDC/mstrkBTC, MockOracle, MockRouter).
+# Sepolia deployment of DcaRegistry + mocks (TestToken mUSDC/mstrkBTC, MockOracle, MockRouter).
+# v2 (2026-12-15): wallet-listable TestTokens and a registry on them; v1 (MockERC20) is in sepolia-v1.json.
 #
 # Sepolia only: the script refuses any RPC whose chain id is not SN_SEPOLIA. Mainnet is Phase 6b
 # and needs explicit approval.
@@ -29,6 +30,8 @@ rpc() { # method params-json
     -d "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"$1\",\"params\":$2}"
 }
 json() { python3 -c "import json,sys; d=json.load(sys.stdin); print($1)"; }
+# ByteArray constructor argument (short strings only): pending-word encoding [0, word, len].
+bytearray() { python3 -c "import sys; b=sys.argv[1].encode(); assert len(b) < 31; print(0, hex(int.from_bytes(b, 'big')), len(b))" "$1"; }
 
 chain=$(rpc starknet_chainId '[]' | json 'd["result"]')
 [ "$chain" = "$SN_SEPOLIA" ] || { echo "refusing: chain id $chain is not SN_SEPOLIA" >&2; exit 1; }
@@ -97,18 +100,18 @@ invoke() { # address function calldata...
 scarb --release build >/dev/null
 
 echo "Declaring" >&2
-H_ERC20=$(declare_class MockERC20)
+H_TOKEN=$(declare_class TestToken)
 H_ORACLE=$(declare_class MockOracle)
 H_ROUTER=$(declare_class MockRouter)
 H_REGISTRY=$(declare_class DcaRegistry)
 
 echo "Deploying" >&2
-USDC=$(deploy_once usdc mUSDC "$H_ERC20" 0xdca001 6)
-BTC=$(deploy_once strkbtc mstrkBTC "$H_ERC20" 0xdca002 8)
+USDC=$(deploy_once usdc mUSDC "$H_TOKEN" 0xdca101 $(bytearray "Mock USDC (testnet)") $(bytearray mUSDC) 6)
+BTC=$(deploy_once strkbtc mstrkBTC "$H_TOKEN" 0xdca102 $(bytearray "Mock strkBTC (testnet)") $(bytearray mstrkBTC) 8)
 ORACLE=$(deploy_once oracle MockOracle "$H_ORACLE" 0xdca003)
 # Router pays 1 sat per 900 µUSDC (= BTC at 90 000 USD, the oracle price below).
 ROUTER=$(deploy_once router MockRouter "$H_ROUTER" 0xdca004 1 0 900 0)
-REGISTRY=$(deploy_once registry DcaRegistry "$H_REGISTRY" 0xdca005 \
+REGISTRY=$(deploy_once registry DcaRegistry "$H_REGISTRY" 0xdca105 \
   "$USDC" "$BTC" "$ROUTER" "$ORACLE" "$BTC_PAIR" "$USDC_PAIR" "$MAX_ORACLE_AGE" "$MIN_SOURCES")
 
 echo "Configuring mocks" >&2
@@ -129,10 +132,10 @@ cat > "$OUT" <<EOF
   "rpc": "$RPC",
   "deployedAt": "$(date -u +%Y-%m-%dT%H:%M:%SZ)",
   "deployer": "$(python3 -c "import json,os; d=json.load(open(os.path.expanduser('~/.starknet_accounts/starknet_open_zeppelin_accounts.json'))); print(next(n[\"$ACCOUNT\"][\"address\"] for n in d.values() if \"$ACCOUNT\" in n))")",
-  "udc": { "unique": false, "salts": { "usdc": "0xdca001", "strkbtc": "0xdca002", "oracle": "0xdca003", "router": "0xdca004", "registry": "0xdca005" } },
+  "udc": { "unique": false, "salts": { "usdc": "0xdca101", "strkbtc": "0xdca102", "oracle": "0xdca003", "router": "0xdca004", "registry": "0xdca105" } },
   "classHashes": {
     "DcaRegistry": "$H_REGISTRY",
-    "MockERC20": "$H_ERC20",
+    "TestToken": "$H_TOKEN",
     "MockOracle": "$H_ORACLE",
     "MockRouter": "$H_ROUTER"
   },
@@ -151,7 +154,7 @@ cat > "$OUT" <<EOF
   "mocks": {
     "oracle": "BTC/USD 90000 (8 dp, 10 sources), USDC/USD 1.0 (6 dp, 9 sources), live timestamps; anyone can change them",
     "router": "pays 1 sat per 900 µUSDC from its own mstrkBTC balance; asserts beneficiary == caller; anyone can change its settings",
-    "tokens": "MockERC20: anyone can mint"
+    "tokens": "TestToken (name, symbol, Transfer events; wallets can list it): anyone can mint"
   }
 }
 EOF

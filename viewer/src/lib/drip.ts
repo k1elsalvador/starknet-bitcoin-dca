@@ -6,7 +6,7 @@
  * The request carries only the public wallet address, over the same Nostr transport as worker
  * status (device key, grants nothing). The worker sends at most once per address.
  */
-import { IS_MAINNET } from './config'
+import { IS_MAINNET, REGISTRY } from './config'
 import { DEFAULT_RELAYS } from './relays'
 import { loadDripAsked, saveDripAsked } from './storage'
 import { fullHex } from './units'
@@ -27,15 +27,17 @@ export interface DripResult {
   txHash?: string
 }
 
-/** True when a connected testnet wallet has nothing to start with. */
-export const needsDrip = (b: { usdc: bigint; strk: bigint } | undefined): boolean => !!DRIP_WORKER && !!b && b.usdc === 0n && b.strk < DRIP_MIN_STRK
+/** True when a connected testnet wallet has no test USDC (the worker tops up STRK only if it is low). */
+export const needsDrip = (b: { usdc: bigint; strk: bigint } | undefined): boolean => !!DRIP_WORKER && !!b && b.usdc === 0n
 
 /** Asked before from this browser (the worker remembers too; this only avoids asking on every visit). */
-export const dripAsked = (address: string): boolean => loadDripAsked(fullHex(address))
+/** Keyed by registry too: a redeployed test registry (new test tokens) is a new drip. */
+const markKey = (address: string) => `${REGISTRY ?? ''}:${fullHex(address)}`
+export const dripAsked = (address: string): boolean => loadDripAsked(markKey(address))
 
 export async function askDrip(address: string): Promise<DripResult> {
   if (!DRIP_WORKER) throw new Error('no testnet drip on this network')
   const r = await request<DripResult>(DRIP_WORKER, 'faucet.drip', { address: fullHex(address) })
-  saveDripAsked(fullHex(address), String(r?.status ?? ''))
+  saveDripAsked(markKey(address), String(r?.status ?? ''))
   return r
 }

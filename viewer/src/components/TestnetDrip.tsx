@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react'
 import { useApp } from '../app/AppContext'
 import { txUrl } from '../lib/config'
-import { askDrip, dripAsked, needsDrip, SEPOLIA_FAUCET } from '../lib/drip'
+import { askDrip, DRIP_MIN_STRK, dripAsked, needsDrip, SEPOLIA_FAUCET } from '../lib/drip'
 import { errorText } from '../lib/units'
 import { ExternalLink } from './kit'
+
+const DRIP_STRK = 5n * 10n ** 17n // 0.5 STRK, the worker's top-up level
 
 type State = { s: 'idle' } | { s: 'asking' } | { s: 'sent'; tx?: string } | { s: 'failed'; why: string }
 
@@ -43,11 +45,15 @@ export function TestnetDrip() {
     return () => clearInterval(t)
   }, [st.s, empty, refresh])
 
-  if (!empty) return null
+  if (!empty || !balances) return null
+  // The worker tops STRK up to 0.5 only when the wallet has less than that.
+  const lowStrk = balances.strk < DRIP_STRK
   if (st.s === 'asking' || st.s === 'sent') {
     return (
       <div className="notice-queued" role="status">
-        Sending you test funds: 1,000 USDC to try a plan and 0.5 STRK for network fees. This takes about 30 seconds.
+        {lowStrk
+          ? 'Sending you test funds: 1,000 test USDC to try a plan and 0.5 STRK for network fees. This takes about 30 seconds.'
+          : 'Sending you 1,000 test USDC to try a plan. This takes about 30 seconds.'}
         {st.s === 'sent' && st.tx && <> <ExternalLink href={txUrl(st.tx)}>Transaction</ExternalLink></>}
       </div>
     )
@@ -55,7 +61,9 @@ export function TestnetDrip() {
   if (st.s === 'failed') {
     return (
       <div className="notice-info">
-        This wallet needs test STRK for network fees. Get some from the <ExternalLink href={SEPOLIA_FAUCET}>Starknet Sepolia faucet</ExternalLink>, then Get 1,000 test USDC from the menu.
+        {balances.strk < DRIP_MIN_STRK
+          ? <>This wallet needs test STRK for network fees. Get some from the <ExternalLink href={SEPOLIA_FAUCET}>Starknet Sepolia faucet</ExternalLink>, then Get 1,000 test USDC from the menu.</>
+          : <>Get 1,000 test USDC from the menu above.</>}
         {st.why && <div className="faint" style={{ marginTop: 4 }}>Automatic test funds: {st.why}</div>}
       </div>
     )

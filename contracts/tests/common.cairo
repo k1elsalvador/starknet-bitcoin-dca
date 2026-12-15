@@ -96,8 +96,28 @@ pub fn set_default_prices(oracle: IMockOracleDispatcher, ts: u64) {
 
 pub fn setup_with_usdc_pair(usdc_pair: felt252) -> Setup {
     start_cheat_block_timestamp_global(T0);
-    let usdc = deploy_token(6);
-    let btc = deploy_token(8);
+    setup_with_tokens(deploy_token(6), deploy_token(8), usdc_pair)
+}
+
+/// The Sepolia wiring: wallet-listable `TestToken`s (same selectors as `IMockERC20`, minus the test switch).
+pub fn setup_test_tokens() -> Setup {
+    start_cheat_block_timestamp_global(T0);
+    let usdc = deploy_test_token("Mock USDC (testnet)", "mUSDC", 6);
+    let btc = deploy_test_token("Mock strkBTC (testnet)", "mstrkBTC", 8);
+    setup_with_tokens(usdc, btc, USDC_PAIR)
+}
+
+pub fn deploy_test_token(name: ByteArray, symbol: ByteArray, decimals: u8) -> IMockERC20Dispatcher {
+    let class = declare("TestToken").unwrap().contract_class();
+    let mut calldata = array![];
+    name.serialize(ref calldata);
+    symbol.serialize(ref calldata);
+    calldata.append(decimals.into());
+    let (a, _) = class.deploy(@calldata).unwrap();
+    IMockERC20Dispatcher { contract_address: a }
+}
+
+pub fn setup_with_tokens(usdc: IMockERC20Dispatcher, btc: IMockERC20Dispatcher, usdc_pair: felt252) -> Setup {
 
     let oclass = declare("MockOracle").unwrap().contract_class();
     let (oa, _) = oclass.deploy(@array![]).unwrap();

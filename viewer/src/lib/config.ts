@@ -30,6 +30,7 @@ export const DEFAULT_WORKER = CONSTANTS.defaultWorker as { npub: string | null; 
  */
 const DEPLOY_BLOCKS: Record<string, number> = {
   '0x5eef49b3ea468565e6ac2c59f675a2646bf028be9db0e7ad9c515398b1d1f0f': 19_400_000,
+  '0x7b7430274ef05b9e3eb0707cea7f3d097b576e4a9faa51a1466dbac690081d2': 19_690_000,
 }
 export const fromBlockFor = (registry: string): number => DEPLOY_BLOCKS['0x' + BigInt(registry).toString(16)] ?? 0
 
