@@ -39,7 +39,7 @@ type Dlg = 'allowance' | 'mint' | 'htlc0' | 'details' | 'phone'
 /** Left column: the USDC the plans spend (UX v2 §4, left). Options live behind "⋯". */
 export function UsdcColumn() {
   const app = useApp()
-  const { walletState, walletError, address, walletName, connect, disconnect, balances, balancesError, info, tokenNote, ownerState, owner, readOnly, refresh, ownerLoading, canSign, wrongChain } = app
+  const { walletState, walletError, address, walletName, connect, disconnect, balances, balancesError, info, ownerState, owner, readOnly, refresh, ownerLoading, canSign, wrongChain } = app
   const navigate = useNavigate()
   const now = useNow(5000)
   const [dlg, setDlg] = useState<Dlg>()
@@ -56,7 +56,6 @@ export function UsdcColumn() {
       {owner && (
         <Menu label="USDC options" items={[
           !readOnly && balances && info && { label: 'Change allowance', onClick: () => setDlg('allowance'), disabled: !canSign },
-          !readOnly && tokenNote === 'mock' && info && { label: 'Get 1,000 test USDC', onClick: () => setDlg('mint'), disabled: !canSign },
           { label: 'Copy address', onClick: () => void navigator.clipboard?.writeText(fullHex(owner)) },
           { label: 'View on explorer', onClick: () => window.open(contractUrl(fullHex(owner)), '_blank', 'noopener,noreferrer') },
           { label: 'Details', onClick: () => setDlg('details') },
@@ -112,7 +111,7 @@ export function UsdcColumn() {
     <>
       {header}
       <Big sub={readOnly ? 'in the watched wallet' : 'in your wallet'}>{balances ? formatUsdc(balances.usdc) : '—'} <span className="big-unit">USDC</span></Big>
-      <TestnetDrip />
+      <TestnetDrip onMint={canSign && info ? () => setDlg('mint') : undefined} />
 
       {f && (f.full
         ? <p className="status-line"><span className="dot dot-green" aria-hidden="true" /> Covers all {f.left} buy{f.left === 1 ? '' : 's'} left</p>

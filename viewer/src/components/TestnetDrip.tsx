@@ -16,7 +16,8 @@ const POLL_FOR_MS = 180_000
  * Testnet: a connected wallet with no STRK and no test USDC gets both from the K1 test worker without a
  * click, so its first wallet prompt is the plan approval. Hidden once the wallet holds either.
  */
-export function TestnetDrip() {
+/** `onMint` opens the wallet mint (the fallback when the drip cannot help). */
+export function TestnetDrip({ onMint }: { onMint?: () => void }) {
   const { address, balances, readOnly, wrongChain, tokenNote, refresh } = useApp()
   const [st, setSt] = useState<State>({ s: 'idle' })
   const empty = !readOnly && !wrongChain && tokenNote === 'mock' && !!address && needsDrip(balances)
@@ -62,8 +63,9 @@ export function TestnetDrip() {
     return (
       <div className="notice-info">
         {balances.strk < DRIP_MIN_STRK
-          ? <>This wallet needs test STRK for network fees. Get some from the <ExternalLink href={SEPOLIA_FAUCET}>Starknet Sepolia faucet</ExternalLink>, then Get 1,000 test USDC from the menu.</>
-          : <>Get 1,000 test USDC from the menu above.</>}
+          ? <>This wallet needs test STRK for network fees. Get some from the <ExternalLink href={SEPOLIA_FAUCET}>Starknet Sepolia faucet</ExternalLink>, then get test USDC here.</>
+          : <>This wallet has no test USDC yet.</>}
+        {onMint && <div style={{ marginTop: 8 }}><button type="button" className="btn btn-small" onClick={onMint}>Get 1,000 test USDC</button></div>}
         {st.why && <div className="faint" style={{ marginTop: 4 }}>Automatic test funds: {st.why}</div>}
       </div>
     )
