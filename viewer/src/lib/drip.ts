@@ -6,16 +6,16 @@
  * The request carries only the public wallet address, over the same Nostr transport as worker
  * status (device key, grants nothing). The worker sends at most once per address.
  */
-import { IS_MAINNET, REGISTRY } from './config'
+import { DEFAULT_WORKER, IS_MAINNET, REGISTRY } from './config'
 import { DEFAULT_RELAYS } from './relays'
 import { loadDripAsked, saveDripAsked } from './storage'
 import { fullHex } from './units'
 import { request, type WorkerRef } from './worker'
 
-/** The worker that runs the drip on Sepolia, pinned in source (not from the environment). */
+/** The worker that runs the drip on Sepolia: the build's default worker (lib/config.ts), never from the environment. */
 export const DRIP_WORKER: WorkerRef | null = IS_MAINNET
   ? null
-  : { npub: 'npub10f086352mwy652yr9azgwvfjhk65qafdhhdf8pm6yr49270z2prqgcvyqp', relays: [...DEFAULT_RELAYS], label: 'K1 test worker', executorAddress: null, pinned: false }
+  : { npub: DEFAULT_WORKER.npub ?? '', relays: [...DEFAULT_RELAYS], label: 'K1 test worker', executorAddress: DEFAULT_WORKER.executorAddress, pinned: true }
 
 /** Below this a wallet cannot pay for its first transaction (account creation included). */
 export const DRIP_MIN_STRK = 10n ** 17n // 0.1 STRK

@@ -33,6 +33,7 @@ export function workerList(settings: Settings): WorkerRef[] {
     out.push({ npub: DEFAULT_WORKER.npub, relays: settings.relays.length ? settings.relays : DEFAULT_RELAYS, label: 'K1 worker (pinned)', executorAddress: DEFAULT_WORKER.executorAddress, pinned: true })
   }
   for (const w of settings.customWorkers) {
+    if (out.some((x) => x.npub === w.npub)) continue // already the build's default
     out.push({ npub: w.npub, relays: w.relays.length ? w.relays : settings.relays, label: `${w.label} (custom)`, executorAddress: w.executorAddress, pinned: false })
   }
   return out

@@ -12,3 +12,15 @@ describe('testnet drip', () => {
     expect(needsDrip({ usdc: 1n, strk: 0n })).toBe(false)
   })
 })
+
+describe('default worker on the Sepolia build', () => {
+  it('lists the K1 test worker first, once, even if the user also follows it', async () => {
+    const { workerList } = await import('./worker')
+    const { DEFAULT_SETTINGS } = await import('./storage')
+    const npub = DRIP_WORKER!.npub
+    const list = workerList({ ...DEFAULT_SETTINGS, customWorkers: [{ npub, relays: [], label: 'Mine', executorAddress: null }] })
+    expect(list.map((w) => w.npub)).toEqual([npub])
+    expect(list[0].pinned).toBe(true)
+    expect(list[0].executorAddress).toMatch(/^0x0*c67fb/)
+  })
+})

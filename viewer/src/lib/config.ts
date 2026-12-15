@@ -21,8 +21,14 @@ export const EXPLORER = IS_MAINNET ? 'https://voyager.online' : 'https://sepolia
 export const txUrl = (h: string): string => `${EXPLORER}/tx/${h}`
 export const contractUrl = (a: string): string => `${EXPLORER}/contract/${a}`
 
-/** Pinned default worker (null until K1 publishes it, Phase 6b): npub for 39930/requests, executor address for plans. */
-export const DEFAULT_WORKER = CONSTANTS.defaultWorker as { npub: string | null; executorAddress: string | null }
+/**
+ * Pinned default worker: npub for status and requests, executor address for plans. Mainnet: from
+ * starknet-worker-protocol (null until K1 publishes it, Phase 6b). Sepolia: the K1 test worker,
+ * pinned in this source (the package pins none for Sepolia); it also runs the testnet drip (lib/drip.ts).
+ */
+const SEPOLIA_TEST_WORKER = { npub: 'npub10f086352mwy652yr9azgwvfjhk65qafdhhdf8pm6yr49270z2prqgcvyqp', executorAddress: '0x000c67fb43829ae098baa12e718487e84e504d6369b802c881d78e35ce1d0bb4' }
+export const DEFAULT_WORKER: { npub: string | null; executorAddress: string | null } =
+  IS_MAINNET || CONSTANTS.defaultWorker.npub ? CONSTANTS.defaultWorker : SEPOLIA_TEST_WORKER
 
 /**
  * First block worth scanning for a registry's events (it cannot have events before its deployment).
