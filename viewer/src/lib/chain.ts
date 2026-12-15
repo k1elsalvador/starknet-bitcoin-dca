@@ -3,7 +3,7 @@
  * timeouts, failover and the "two operators" receipt rule (§4.4) are explicit.
  */
 import { hash } from 'starknet'
-import { fromBlockFor, RPC_URLS, rpcOperator } from './config'
+import { CONSTANTS, fromBlockFor, RPC_URLS, rpcOperator } from './config'
 import { decodeExecuted, decodePlan, decodePlanCreated, SEL, type ExecutedEvent, type Plan, type PlanCreatedEvent, type PlanView } from './model'
 import { fullHex } from './units'
 
@@ -137,19 +137,22 @@ export interface Balances {
   sweepBalance: bigint
   /** Allowance of that token to the pinned Garden HTLC: must be 0 between sweeps (T21). */
   htlcAllowance: bigint
+  /** STRK, for network fees (a new wallet has none). */
+  strk: bigint
   at: number
 }
 
 export async function readBalances(c: Chain, info: RegistryInfo, registry: string, owner: string, sweepToken: string, htlc: string): Promise<Balances> {
   const sameToken = BigInt(sweepToken) === BigInt(info.tokenOut)
-  const [u, bt, al, hal, sb] = await Promise.all([
+  const [u, bt, al, hal, sb, st] = await Promise.all([
     c.call(info.tokenIn, 'balance_of', [owner]),
     c.call(info.tokenOut, 'balance_of', [owner]),
     c.call(info.tokenIn, 'allowance', [owner, registry]),
     c.call(sweepToken, 'allowance', [owner, htlc]),
     sameToken ? Promise.resolve(undefined) : c.call(sweepToken, 'balance_of', [owner]),
+    c.call(CONSTANTS.tokens.strk.address, 'balance_of', [owner]),
   ])
-  return { usdc: u256Of(u), btc: u256Of(bt), allowance: u256Of(al), htlcAllowance: u256Of(hal), sweepBalance: sb ? u256Of(sb) : u256Of(bt), at: Date.now() }
+  return { usdc: u256Of(u), btc: u256Of(bt), allowance: u256Of(al), htlcAllowance: u256Of(hal), sweepBalance: sb ? u256Of(sb) : u256Of(bt), strk: u256Of(st), at: Date.now() }
 }
 
 export interface OracleQuote {

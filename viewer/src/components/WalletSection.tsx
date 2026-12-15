@@ -8,6 +8,7 @@ import { formatAgo, formatUsdc, fullHex, isStarknetAddress, parseUsdc, satsWithB
 import { AddressBlock, BraavosNotFound, Big, Fact, Menu, Modal, useNow, WalletHelpDialog } from './kit'
 import { braavosDappLink, braavosPageUrl, isBraavosApp, isPhone } from '../lib/wallet'
 import { CallsReviewDialog, TxOutcome, txBusy, WalletCallsPreview } from './WalletCalls'
+import { TestnetDrip } from './TestnetDrip'
 
 /** First 8 hex of sha256(full address), for comparing with the README by eye (DCA-UX §3.4). */
 export function useChecksum(addr: string | null): string | undefined {
@@ -111,6 +112,7 @@ export function UsdcColumn() {
     <>
       {header}
       <Big sub={readOnly ? 'in the watched wallet' : 'in your wallet'}>{balances ? formatUsdc(balances.usdc) : '—'} <span className="big-unit">USDC</span></Big>
+      <TestnetDrip />
 
       {f && (f.full
         ? <p className="status-line"><span className="dot dot-green" aria-hidden="true" /> Covers all {f.left} buy{f.left === 1 ? '' : 's'} left</p>

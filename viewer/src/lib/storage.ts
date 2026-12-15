@@ -86,6 +86,10 @@ export function loadWalletPrefs(): WalletPrefs {
 }
 export const saveWalletPrefs = (p: WalletPrefs): boolean => writeJson(K.wallet, p)
 
+/** Testnet drip: asked once per address from this browser (lib/drip.ts). */
+export const loadDripAsked = (address: string): boolean => readJson(`${NS}drip:${address}`) !== undefined
+export const saveDripAsked = (address: string, status: string): boolean => writeJson(`${NS}drip:${address}`, { at: Date.now(), status: status.slice(0, 20) })
+
 export const loadLastExport = (): number | undefined => {
   const v = readJson(K.lastExport)
   return typeof v === 'number' ? v : undefined

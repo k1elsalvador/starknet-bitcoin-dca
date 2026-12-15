@@ -1,0 +1,41 @@
+/**
+ * Testnet drip: a new wallet with no STRK and no test USDC asks the K1 test worker for both
+ * (`faucet.drip`, starknet-job-worker adapters/dca/faucet.js), so its first wallet prompt can be
+ * the plan approval instead of a faucet visit. Testnet builds only; a mainnet build has no drip.
+ *
+ * The request carries only the public wallet address, over the same Nostr transport as worker
+ * status (device key, grants nothing). The worker sends at most once per address.
+ */
+import { IS_MAINNET } from './config'
+import { DEFAULT_RELAYS } from './relays'
+import { loadDripAsked, saveDripAsked } from './storage'
+import { fullHex } from './units'
+import { request, type WorkerRef } from './worker'
+
+/** The worker that runs the drip on Sepolia, pinned in source (not from the environment). */
+export const DRIP_WORKER: WorkerRef | null = IS_MAINNET
+  ? null
+  : { npub: 'npub10f086352mwy652yr9azgwvfjhk65qafdhhdf8pm6yr49270z2prqgcvyqp', relays: [...DEFAULT_RELAYS], label: 'K1 test worker', executorAddress: null, pinned: false }
+
+/** Below this a wallet cannot pay for its first transaction (account creation included). */
+export const DRIP_MIN_STRK = 10n ** 17n // 0.1 STRK
+
+export const SEPOLIA_FAUCET = 'https://starknet-faucet.vercel.app/'
+
+export interface DripResult {
+  status: 'sent' | 'already' | 'not_needed'
+  txHash?: string
+}
+
+/** True when a connected testnet wallet has nothing to start with. */
+export const needsDrip = (b: { usdc: bigint; strk: bigint } | undefined): boolean => !!DRIP_WORKER && !!b && b.usdc === 0n && b.strk < DRIP_MIN_STRK
+
+/** Asked before from this browser (the worker remembers too; this only avoids asking on every visit). */
+export const dripAsked = (address: string): boolean => loadDripAsked(fullHex(address))
+
+export async function askDrip(address: string): Promise<DripResult> {
+  if (!DRIP_WORKER) throw new Error('no testnet drip on this network')
+  const r = await request<DripResult>(DRIP_WORKER, 'faucet.drip', { address: fullHex(address) })
+  saveDripAsked(fullHex(address), String(r?.status ?? ''))
+  return r
+}
